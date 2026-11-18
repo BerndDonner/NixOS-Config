@@ -2,13 +2,13 @@
 
 buildGoModule rec {
   pname = "bootdev-cli";
-  version = "1.32.6";
+  version = "1.33.1";
 
   src = fetchFromGitHub {
     owner = "bootdotdev";
     repo = "bootdev";
-    rev = "442fbee0e53eb0da7beea200cf6b92d6ef2f2b8c";
-    hash = "sha256-40MI8CHvDmxVHYqnnCV2cdN4yL54feWjXrKgbEvjFQM=";
+    tag = "v${version}";
+    hash = "sha256-6G6Dn43eDqqYpP27AuXKgVU+zasernfnT4acZdmwwDc=";
   };
   vendorHash = "sha256-LCvJDsg4MANhQ0V/ymP1heCN5rFNgeOYCYILsPdXYag=";
   subPackages = [ "." ];
