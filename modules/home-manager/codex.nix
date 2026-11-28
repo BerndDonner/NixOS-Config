@@ -163,7 +163,9 @@ let
   };
 in
 {
-  home.packages = [ profiledCodex ];
+  # Use the same Bubblewrap package as the Unstable Codex derivation.
+  # Codex otherwise warns about missing bwrap on PATH and uses its bundled link.
+  home.packages = [ profiledCodex pkgs.unstable.bubblewrap ];
 
   # Native Codex profile files. Authentication, sessions, project trust and
   # the base config remain writable runtime state under the same CODEX_HOME.
