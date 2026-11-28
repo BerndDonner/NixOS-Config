@@ -23,13 +23,7 @@
       gimp
       lua54Packages.luarocks
       ripgrep
-      # Keep only CLI tools and man pages in the profile: the full
-      # poppler-utils output conflicts with kdePackages.poppler's libraries.
-      (buildEnv {
-        name = "poppler-cli-tools";
-        paths = [ poppler-utils ];
-        pathsToLink = [ "/bin" "/share/man" ];
-      })
+      poppler-utils
       lazygit
       cargo
       opam
@@ -50,7 +44,6 @@
       akonadi
       qtserialport
       pulseaudio-qt
-      poppler
       plasma-thunderbolt
       plasma-browser-integration
       sddm-kcm
