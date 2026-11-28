@@ -14,6 +14,7 @@
     ./vim.nix
     ./helix.nix
     ./zk.nix
+    ./codex.nix
   ];
 
   donner.helix = {

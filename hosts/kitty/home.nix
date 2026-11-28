@@ -7,6 +7,6 @@
   home.file.".local/share/kwalletd".source =
     config.lib.file.mkOutOfStoreSymlink "/secrets/kwallet";
 
-  home.packages = with pkgs; [ blender ];
+  home.packages = with pkgs; [ unstable.blender ];
   home.stateVersion = "25.11";
 }

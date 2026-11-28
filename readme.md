@@ -256,3 +256,99 @@ devflake-update
 package instead of picocom/minicom. Update with `nix flake update tio-src` in
 NixOS-Config, then build `nix build .#tio-fork`. Following the new template
 in dependent repositories requires `nix flake update nixos-config` there.
+
+---
+
+## Codex CLI (kitty and tracy)
+
+Codex is installed from the existing `nixpkgs-unstable` input, with native
+configuration profiles managed in [codex.nix](./modules/home-manager/codex.nix).
+No AI-specific development shell is needed. The cloud host is unchanged.
+
+| Command | Model | Authentication / billing |
+| --- | --- | --- |
+| `codex` or `codex -p plus` | GPT-6.2 Sol, high | ChatGPT Plus OAuth |
+| `codex -p free` | Particle-1 (free) | OpenRouter, dedicated zero-budget key |
+| `codex -p op` | GPT-6.2 Astra, max | Dedicated OpenAI API project |
+
+OP means Overpowered; cost is secondary within the configured monthly API
+budget. The profiles configure no automatic paid fallback. OpenRouter
+availability and free limits are provider-side; keep the key's spending limit
+at zero if supported, and restrict it to free models using provider guardrails
+if changing that limit. The actual OpenAI project spending limit is configured
+in the OpenAI dashboard, not by Nix. It is not a local hard cap.
+
+### First use
+
+On each desktop, after rebuilding, replace any previous API-key login with
+ChatGPT OAuth:
+
+```bash
+codex logout
+codex login
+codex login status
+```
+
+The two other profiles use command-backed bearer authentication and the
+encrypted files `secrets/openai-codex.sops.env` and
+`secrets/openrouter.sops.env`. They require the LUKS vault to be unlocked.
+No API-key login, plaintext token file or global API environment variable is
+needed. See [secrets/README.md](./secrets/README.md).
+
+### Sessions and permissions
+
+Use the profile flag before runtime subcommands, for example:
+
+```bash
+codex exec "Explain the current project."
+codex -p free exec "Explain the current project."
+codex -p op resume
+codex -p plus resume
+```
+
+All profiles share `~/.codex` for local sessions. Resume a session using
+the same profile; do not assume that moving a thread to a different
+provider preserves its context behavior or confidentiality. The default
+launcher selects Plus for runtime commands, not for management commands
+such as login, logout, completion or doctor. Explicit CLI/config overrides
+and manual model/provider changes are intentional escape hatches, not
+protected billing boundaries.
+
+The Home Manager profile TOMLs are read-only; change their defaults in Nix.
+The base config and auth/session state remain writable. If an old
+`~/.codex/config.toml` contains conflicting settings (for example legacy
+sandbox or profile configuration), remove the conflicting settings first.
+The sandbox extends Codex's workspace profile, denies known credential
+paths (including the vault and Codex state) and disables network access in
+agent commands by default. It filters credential-like environment names.
+The API client itself can still access its provider. This is not a complete
+isolation boundary: approved unsandboxed commands, trusted hooks/MCP servers,
+other secret paths or explicit overrides require separate care. Do not send
+confidential project data to third-party providers without permission.
+
+### Updates
+
+Update Codex together with the other Unstable packages:
+
+```bash
+nix flake update nixpkgs-unstable
+git diff -- flake.lock
+sudo nixos-rebuild switch --flake .#$(hostname)
+codex --version
+```
+
+Use the package manager rather than Codex's self-update command.
+The initial integration targets Codex 0.171.0. Smoke-test the three profiles
+and sandbox behavior on a desktop before relying on them for real work:
+
+```bash
+codex -p plus exec "Reply with OK only."
+codex -p free exec "Reply with OK only."
+# The following makes a paid request:
+codex -p op exec "Reply with OK only."
+codex -p plus sandbox linux -- sh -c 'test ! -r /secrets/sops/age/keys.txt'
+```
+
+Check the displayed provider/model and provider usage after each test.
+An auth failure or free quota exhaustion should be handled explicitly,
+not by switching the session automatically to a paid provider.

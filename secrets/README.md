@@ -441,3 +441,26 @@ Insbesondere gilt:
 - `git diff` vor einem Commit kontrollieren
 
 Die Dateinamen und Namen der Umgebungsvariablen sind nicht als geheim zu betrachten.
+
+---
+
+## Codex credentials (desktop profiles)
+
+The desktop Codex module uses two independent encrypted dotenv files:
+
+| Secret-set | Variable | Purpose |
+| --- | --- | --- |
+| `openai-codex` | `OPENAI_API_KEY` | OP, dedicated paid OpenAI project |
+| `openrouter` | `OPENROUTER_API_KEY` | Free, dedicated OpenRouter key |
+
+Unlike development-shell secret sets, Codex's custom providers use a
+command-backed authentication helper. It decrypts the selected file on
+demand with the vault's existing age identity and returns only the
+validated API token to the Codex client. It does not evaluate dotenv
+contents as shell code or export them to the agent's environment.
+The encrypted files can live in the Nix store; plaintext tokens must not.
+
+The Plus profile uses the normal local ChatGPT OAuth login, not a SOPS
+secret. Keep the provider-side spending limits configured separately.
+After rotating either encrypted file, commit it and rebuild the desktop
+configuration to use the new encrypted version.

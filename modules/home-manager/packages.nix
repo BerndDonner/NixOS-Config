@@ -23,6 +23,7 @@
       gimp
       lua54Packages.luarocks
       ripgrep
+      poppler-utils
       lazygit
       cargo
       opam
