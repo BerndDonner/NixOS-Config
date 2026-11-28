@@ -70,7 +70,7 @@ let
 
     allow_login_shell = false;
     shell_environment_policy = {
-      inherit = "all";
+      "inherit" = "all";
       ignore_default_excludes = false;
       filters = lib.genAttrs [
         "*KEY*" "*TOKEN*" "*SECRET*" "*PASSWORD*" "*PASSWD*"
