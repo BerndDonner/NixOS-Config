@@ -346,9 +346,15 @@ codex -p plus exec "Reply with OK only."
 codex -p free exec "Reply with OK only."
 # The following makes a paid request:
 codex -p op exec "Reply with OK only."
-codex -p plus sandbox linux -- sh -c 'test ! -r /secrets/sops/age/keys.txt'
+codex -p plus sandbox --permission-profile donner-workspace -- \
+  sh -c 'test ! -r /secrets/sops/age/keys.txt && test ! -r "$HOME/.config/sops/age/keys.txt" && echo PASS'
 ```
 
 Check the displayed provider/model and provider usage after each test.
+The sandbox test must print PASS; first ensure that the vault is unlocked
+and the age identity is readable outside the sandbox. Codex 0.171.0 selects
+the host sandbox automatically (no `linux` positional argument).
+The OP custom provider may log a model-catalog decoding error even when
+inference succeeds; check the response and API project usage separately.
 An auth failure or free quota exhaustion should be handled explicitly,
 not by switching the session automatically to a paid provider.

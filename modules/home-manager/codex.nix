@@ -109,7 +109,6 @@ let
       web_search = "disabled";
       features = {
         apps = false;
-        connectors = false;
       };
     };
 
