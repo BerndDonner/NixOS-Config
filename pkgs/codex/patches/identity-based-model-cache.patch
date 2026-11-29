@@ -1,0 +1,466 @@
+diff --git a/models-manager/src/cache.rs b/models-manager/src/cache.rs
+--- a/models-manager/src/cache.rs
++++ b/models-manager/src/cache.rs
+@@ -31,6 +31,12 @@
+         None
+     }
+ 
++    /// Select a provider/auth identity partition when supported by this backend.
++    /// Returning `None` retains the caller's existing cache policy.
++    fn for_identity(&self, _identity: &str) -> Option<Arc<dyn ModelsCache>> {
++        None
++    }
++
+     /// Loads a fresh entry for `client_version`.
+     ///
+     /// Returns `Ok(None)` for a normal miss, including an absent, stale, or version-mismatched
+@@ -152,11 +158,35 @@
+     fn for_originator(&self, originator: ModelCatalogOriginator) -> Option<Arc<dyn ModelsCache>> {
+         Some(Arc::new(Self::new(
+             self.cache_path
+-                .with_extension(format!("{}.json", originator.as_str())),
++                .with_extension("")
++                .join(format!("{}.json", originator.as_str())),
+             self.cache_ttl,
+         )))
+     }
+ 
++    fn for_identity(&self, identity: &str) -> Option<Arc<dyn ModelsCache>> {
++        // Production identities are lowercase SHA-256 digests. Encode other
++        // opaque identities (e.g. custom endpoints) without treating them as paths.
++        let filename = if identity.len() == 64
++            && identity
++                .bytes()
++                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
++        {
++            format!("{identity}.json")
++        } else {
++            let encoded = identity
++                .bytes()
++                .map(|b| format!("{b:02x}"))
++                .collect::<Vec<_>>()
++                .join("");
++            format!("opaque-{encoded}.json")
++        };
++        Some(Arc::new(Self::new(
++            self.cache_path.with_extension("").join(filename),
++            self.cache_ttl,
++        )))
++    }
++
+     fn load<'a>(
+         &'a self,
+         client_version: &'a str,
+diff --git a/models-manager/src/manager.rs b/models-manager/src/manager.rs
+--- a/models-manager/src/manager.rs
++++ b/models-manager/src/manager.rs
+@@ -716,6 +716,15 @@
+ }
+ 
+ impl OpenAiModelsManager {
++    fn cache_for_identity(&self, identity: &str) -> Option<Arc<dyn ModelsCache>> {
++        let cache = self.settings.cache.as_ref()?;
++        Some(
++            cache
++                .for_identity(identity)
++                .unwrap_or_else(|| Arc::clone(cache)),
++        )
++    }
++
+     fn catalog_is_initialized(&self, catalog: &CatalogState) -> bool {
+         catalog.initialized
+             && catalog.entry.identity.is_some()
+@@ -746,7 +755,7 @@
+             && Some(&identity) == self.endpoint_client.identity().as_ref()
+             && current_etag.as_deref() == Some(etag.as_str())
+         {
+-            if let Some(cache) = self.settings.cache.as_ref()
++            if let Some(cache) = self.cache_for_identity(&identity)
+                 && let Err(err) = cache
+                     .refresh_ttl(&crate::client_version_to_whole(), &identity, &etag)
+                     .await
+@@ -879,7 +888,7 @@
+                         self.catalog_updates.send_replace(None);
+                     }
+                     if let Some(identity) = request_identity
+-                        && let Some(cache) = self.settings.cache.as_ref()
++                        && let Some(cache) = self.cache_for_identity(&identity)
+                     {
+                         let invalidation = async {
+                             if let Some(mut entry) = cache.load(&client_version).await?
+@@ -919,7 +928,7 @@
+             identity: Some(identity),
+             models,
+         };
+-        if let Some(cache) = self.settings.cache.as_ref()
++        if let Some(cache) = self.cache_for_identity(&refreshed.identity)
+             && let Err(err) = cache.store(&entry).await
+         {
+             error!("failed to write models cache: {err}");
+@@ -1005,16 +1014,16 @@
+ 
+     /// Attempt to satisfy the refresh from the cache when it matches the provider and TTL.
+     async fn try_load_cache(&self, mode: CatalogLoadMode) -> bool {
+-        let Some(cache) = self.settings.cache.as_ref() else {
++        let Some(identity) = self.endpoint_client.identity() else {
+             return false;
+         };
++        let Some(cache) = self.cache_for_identity(&identity) else {
++            return false;
++        };
+         let _timer =
+             codex_otel::start_global_timer("codex.remote_models.load_cache.duration_ms", &[]);
+         let client_version = crate::client_version_to_whole();
+         info!(client_version, "models cache: evaluating cache eligibility");
+-        let Some(identity) = self.endpoint_client.identity() else {
+-            return false;
+-        };
+         {
+             let current = self.remote_models.read().await;
+             // An access rejection must not be replaced by stale cache data if invalidation failed.
+diff --git a/models-manager/src/manager_tests.rs b/models-manager/src/manager_tests.rs
+--- a/models-manager/src/manager_tests.rs
++++ b/models-manager/src/manager_tests.rs
+@@ -341,7 +341,9 @@
+     F: FnOnce(&mut ModelsCacheEntry),
+ {
+     let client_version = crate::client_version_to_whole();
+-    let cache = FileModelsCache::new(codex_home.join(MODEL_CACHE_FILE), DEFAULT_MODEL_CACHE_TTL);
++    let cache = FileModelsCache::new(codex_home.join(MODEL_CACHE_FILE), DEFAULT_MODEL_CACHE_TTL)
++        .for_identity("test-provider")
++        .expect("file cache supports identity partitions");
+     let mut entry = cache
+         .load(&client_version)
+         .await
+diff --git a/models-manager/src/cache_identity_tests.rs b/models-manager/src/cache_identity_tests.rs
+--- a/models-manager/src/cache_identity_tests.rs
++++ b/models-manager/src/cache_identity_tests.rs
+@@ -81,3 +81,47 @@
+         assert_eq!(actual, stored);
+     }
+ }
++
++#[tokio::test]
++async fn file_cache_partitions_isolate_identity_and_originator() {
++    let home = tempdir().unwrap();
++    let root = FileModelsCache::new(home.path().join(MODEL_CACHE_FILE), DEFAULT_MODEL_CACHE_TTL);
++    let identity_a = "a".repeat(64);
++    let identity_b = "b".repeat(64);
++    let version = crate::client_version_to_whole();
++    let a = root.for_identity(&identity_a).unwrap();
++    let b = root.for_identity(&identity_b).unwrap();
++    let entry_a = ModelsCacheEntry {
++        identity: Some(identity_a.clone()),
++        fetched_at: Utc::now(),
++        etag: Some("a".into()),
++        client_version: Some(version.clone()),
++        models: vec![remote_model("a", "A", /*priority*/ 0)],
++    };
++    let entry_b = ModelsCacheEntry {
++        identity: Some(identity_b.clone()),
++        etag: Some("b".into()),
++        models: vec![remote_model("b", "B", /*priority*/ 0)],
++        ..entry_a.clone()
++    };
++    a.store(&entry_a).await.unwrap();
++    assert_eq!(b.load(&version).await.unwrap(), None);
++    b.store(&entry_b).await.unwrap();
++    assert_eq!(root.for_identity(&identity_a).unwrap().load(&version).await.unwrap(), Some(entry_a.clone()));
++    assert_eq!(b.load(&version).await.unwrap(), Some(entry_b.clone()));
++    assert!(home.path().join("models_cache").join(format!("{identity_a}.json")).is_file());
++    assert!(home.path().join("models_cache").join(format!("{identity_b}.json")).is_file());
++    let originator = ModelCatalogOriginator::from_originator("codex_work_cca").unwrap();
++    let scoped = root.for_originator(originator).unwrap().for_identity(&identity_a).unwrap();
++    assert_eq!(scoped.load(&version).await.unwrap(), None);
++    scoped.store(&entry_a).await.unwrap();
++    assert_eq!(scoped.load(&version).await.unwrap(), Some(entry_a.clone()));
++    // Invalidation of A does not invalidate B or the originator partition.
++    a.store(&ModelsCacheEntry {
++        fetched_at: DateTime::<Utc>::MIN_UTC,
++        ..entry_a.clone()
++    }).await.unwrap();
++    assert_eq!(a.load(&version).await.unwrap(), None);
++    assert_eq!(b.load(&version).await.unwrap(), Some(entry_b));
++    assert_eq!(scoped.load(&version).await.unwrap(), Some(entry_a));
++}
+diff --git a/app-server/tests/common/models_cache.rs b/app-server/tests/common/models_cache.rs
+--- a/app-server/tests/common/models_cache.rs
++++ b/app-server/tests/common/models_cache.rs
+@@ -131,6 +131,26 @@
+         auth.as_ref(),
+         models,
+     );
+-    let cache_path = codex_home.join("models_cache.json");
++    let identity = cache.identity.as_deref().ok_or_else(|| {
++        std::io::Error::other("test model catalog has no identity")
++    })?;
++    let directory = codex_home.join("models_cache");
++    std::fs::create_dir_all(&directory)?;
++    let cache_path = directory.join(format!("{identity}.json"));
+     std::fs::write(cache_path, serde_json::to_string_pretty(&cache)?)
+ }
++
++/// Return the sole default catalog file in an isolated test home.
++pub fn single_models_cache_path(home: &Path) -> std::io::Result<std::path::PathBuf> {
++    let mut paths = Vec::new();
++    for entry in std::fs::read_dir(home.join("models_cache"))? {
++        let path = entry?.path();
++        if path.is_file() {
++            paths.push(path);
++        }
++    }
++    if paths.len() != 1 {
++        return Err(std::io::Error::other(format!("expected one catalog, got {}", paths.len())));
++    }
++    Ok(paths.remove(0))
++}
+diff --git a/app-server/tests/common/lib.rs b/app-server/tests/common/lib.rs
+--- a/app-server/tests/common/lib.rs
++++ b/app-server/tests/common/lib.rs
+@@ -36,6 +36,7 @@
+ pub use mock_model_server::create_mock_responses_server_repeating_assistant;
+ pub use mock_model_server::create_mock_responses_server_sequence;
+ pub use mock_model_server::create_mock_responses_server_sequence_unchecked;
++pub use models_cache::single_models_cache_path;
+ pub use models_cache::write_models_cache;
+ pub use models_cache::write_models_cache_with_models;
+ pub use responses::create_apply_patch_sse_response;
+diff --git a/app-server/tests/suite/v2/turn_start.rs b/app-server/tests/suite/v2/turn_start.rs
+--- a/app-server/tests/suite/v2/turn_start.rs
++++ b/app-server/tests/suite/v2/turn_start.rs
+@@ -1126,7 +1126,7 @@
+     let codex_home = TempDir::new()?;
+     MockResponsesConfig::new(&server.uri()).write(codex_home.path())?;
+     write_models_cache(codex_home.path()).await?;
+-    let cache_path = codex_home.path().join("models_cache.json");
++    let cache_path = app_test_support::single_models_cache_path(codex_home.path())?;
+     let mut cache: serde_json::Value =
+         serde_json::from_str(&std::fs::read_to_string(&cache_path)?)?;
+     let models = cache["models"]
+@@ -4280,7 +4280,7 @@
+         .disable_feature(Feature::ShellSnapshot)
+         .write(&codex_home)?;
+     write_models_cache(&codex_home).await?;
+-    let cache_path = codex_home.join("models_cache.json");
++    let cache_path = app_test_support::single_models_cache_path(&codex_home)?;
+     let mut cache: serde_json::Value =
+         serde_json::from_str(&std::fs::read_to_string(&cache_path)?)?;
+     let models = cache["models"]
+diff --git a/app-server/tests/suite/v2/model_list_requirements_tests.rs b/app-server/tests/suite/v2/model_list_requirements_tests.rs
+--- a/app-server/tests/suite/v2/model_list_requirements_tests.rs
++++ b/app-server/tests/suite/v2/model_list_requirements_tests.rs
+@@ -454,7 +454,7 @@
+     let initial = list_models(&mut server).await?;
+     assert_eq!(initial.data.len(), 1);
+     assert_eq!(initial.data[0].id, "first-model");
+-    let cache_path = home.path().join("models_cache.json");
++    let cache_path = app_test_support::single_models_cache_path(home.path())?;
+     let initial_cache: ModelsResponse = serde_json::from_slice(&std::fs::read(&cache_path)?)?;
+ 
+     let select_second = |request_id| ClientRequest::ModelList {
+diff --git a/core/tests/suite/models_cache_ttl.rs b/core/tests/suite/models_cache_ttl.rs
+--- a/core/tests/suite/models_cache_ttl.rs
++++ b/core/tests/suite/models_cache_ttl.rs
+@@ -57,7 +57,27 @@
+ use wiremock::matchers::path_regex;
+ 
+ const ETAG: &str = "\"models-etag-ttl\"";
+-const CACHE_FILE: &str = "models_cache.json";
++const CACHE_DIR: &str = "models_cache";
++
++pub(super) fn single_models_cache_path(home: &Path) -> std::io::Result<std::path::PathBuf> {
++    let mut paths = Vec::new();
++    for entry in std::fs::read_dir(home.join(CACHE_DIR))? {
++        let path = entry?.path();
++        if path.is_file() {
++            paths.push(path);
++        }
++    }
++    if paths.len() != 1 {
++        return Err(std::io::Error::other(format!("expected one catalog, got {}", paths.len())));
++    }
++    Ok(paths.remove(0))
++}
++
++fn seeded_cache_path(home: &Path, identity: &str) -> std::path::PathBuf {
++    let directory = home.join(CACHE_DIR);
++    std::fs::create_dir_all(&directory).expect("create cache directory");
++    directory.join(format!("{identity}.json"))
++}
+ const REMOTE_MODEL: &str = "codex-test-ttl";
+ const VERSIONED_MODEL: &str = "codex-test-versioned";
+ const MISSING_VERSION_MODEL: &str = "codex-test-missing-version";
+@@ -110,12 +130,12 @@
+     .await?;
+     if with_cache {
+         rewrite_cache_timestamp(
+-            &test.config.codex_home.join(CACHE_FILE),
++            &single_models_cache_path(test.config.codex_home.as_path())?,
+             Utc::now() - chrono::Duration::hours(1),
+         )
+         .await?;
+     } else {
+-        assert!(!test.config.codex_home.join(CACHE_FILE).exists());
++        assert!(!test.config.codex_home.join(CACHE_DIR).exists());
+     }
+     let repeat_models = responses::mount_models_once_with_etag(&server, catalog, ETAG).await;
+     let deny = r#"{"risk_level":"high","user_authorization":"low","outcome":"deny"}"#;
+@@ -247,7 +267,7 @@
+         )
+         .await;
+ 
+-    let cache_path = config.codex_home.join(CACHE_FILE);
++    let cache_path = single_models_cache_path(config.codex_home.as_path())?;
+     let stale_time = Utc.timestamp_opt(0, 0).single().expect("valid epoch");
+     rewrite_cache_timestamp(&cache_path, stale_time).await?;
+ 
+@@ -348,7 +368,7 @@
+         )
+         .await;
+ 
+-    let cache_path = test.config.codex_home.join(CACHE_FILE);
++    let cache_path = single_models_cache_path(test.config.codex_home.as_path())?;
+     rewrite_cache_timestamp(&cache_path, Utc::now() - chrono::Duration::seconds(60)).await?;
+     let original_contents = tokio::fs::read(&cache_path).await?;
+     let original_modified = tokio::fs::metadata(&cache_path).await?.modified()?;
+@@ -408,7 +428,7 @@
+         )
+         .await;
+ 
+-    let cache_path = test.config.codex_home.join(CACHE_FILE);
++    let cache_path = single_models_cache_path(test.config.codex_home.as_path())?;
+     let fetched_at = Utc::now() - chrono::Duration::seconds(180);
+     rewrite_cache_timestamp(&cache_path, fetched_at).await?;
+ 
+@@ -478,7 +498,7 @@
+             cached_model.remove("model_messages");
+             cached_model.insert("base_instructions".to_string(), json!("base instructions"));
+             std::fs::write(
+-                home.join(CACHE_FILE),
++                seeded_cache_path(home, cache["identity"].as_str().expect("cache identity")),
+                 serde_json::to_vec_pretty(&cache).expect("serialize legacy cache"),
+             )
+             .expect("write legacy cache");
+@@ -546,7 +566,7 @@
+                 client_version: None,
+                 models: vec![cached_model],
+             };
+-            let cache_path = home.join(CACHE_FILE);
++            let cache_path = seeded_cache_path(home, cache.identity.as_deref().expect("cache identity"));
+             write_cache_sync(&cache_path, &cache).expect("write cache");
+         })
+         .with_config(|config| {
+@@ -607,7 +627,7 @@
+                 client_version: Some(format!("{client_version}-diff")),
+                 models: vec![cached_model],
+             };
+-            let cache_path = home.join(CACHE_FILE);
++            let cache_path = seeded_cache_path(home, cache.identity.as_deref().expect("cache identity"));
+             write_cache_sync(&cache_path, &cache).expect("write cache");
+         })
+         .with_config(|config| {
+diff --git a/core/tests/suite/models_cache_auth.rs b/core/tests/suite/models_cache_auth.rs
+--- a/core/tests/suite/models_cache_auth.rs
++++ b/core/tests/suite/models_cache_auth.rs
+@@ -265,7 +265,7 @@
+         .with_model("gpt-5.5")
+         .build_with_auto_env(&server)
+         .await?;
+-    assert!(home.path().join("models_cache.json").exists());
++    assert!(home.path().join("models_cache").is_dir());
+     assert_eq!(
+         chatgpt
+             .thread_manager
+diff --git a/core/tests/suite/injected_models_cache.rs b/core/tests/suite/injected_models_cache.rs
+--- a/core/tests/suite/injected_models_cache.rs
++++ b/core/tests/suite/injected_models_cache.rs
+@@ -255,7 +255,7 @@
+         response_mock.single_request().body_json()["model"],
+         model_slug
+     );
+-    assert!(!test.codex_home_path().join("models_cache.json").exists());
++    assert!(!test.codex_home_path().join("models_cache").exists());
+     Ok(())
+ }
+ 
+@@ -420,7 +420,7 @@
+             .is_empty(),
+         use_cache
+     );
+-    assert!(!test.codex_home_path().join("models_cache.json").exists());
++    assert!(!test.codex_home_path().join("models_cache").exists());
+     Ok(())
+ }
+ 
+diff --git a/core/src/thread_manager_tests.rs b/core/src/thread_manager_tests.rs
+--- a/core/src/thread_manager_tests.rs
++++ b/core/src/thread_manager_tests.rs
+@@ -3688,7 +3688,7 @@
+         server.received_requests().await.unwrap_or_default().len(),
+         2
+     );
+-    assert!(!config.codex_home.join("models_cache.json").exists());
++    assert!(!config.codex_home.join("models_cache").exists());
+ }
+ 
+ #[test]
+diff --git a/core/tests/suite/review.rs b/core/tests/suite/review.rs
+--- a/core/tests/suite/review.rs
++++ b/core/tests/suite/review.rs
+@@ -1009,7 +1009,9 @@
+         .await
+         .expect("custom review conversation should be created");
+     let codex = Arc::clone(&test.codex);
+-    std::fs::remove_file(codex_home.path().join("models_cache.json"))
++    std::fs::remove_file(
++        super::models_cache_ttl::single_models_cache_path(codex_home.path()).expect("cached catalog"),
++    )
+         .expect("initial empty model catalog should be cached");
+     let mut models = codex_models_manager::bundled_models_response()
+         .expect("bundled model catalog should parse");
+diff --git a/core/tests/suite/guardian_review.rs b/core/tests/suite/guardian_review.rs
+--- a/core/tests/suite/guardian_review.rs
++++ b/core/tests/suite/guardian_review.rs
+@@ -1555,8 +1555,12 @@
+         builder = builder.with_history_mode(codex_protocol::protocol::ThreadHistoryMode::Paginated);
+     }
+     let mut test = builder.build_with_auto_env(&server).await?;
+-    let cache_path = test.config.codex_home.join("models_cache.json");
+-    let original_cache = if scenario == "cache_write_error" {
++    let cache_path = if scenario == "cache_write_error" {
++        Some(super::models_cache_ttl::single_models_cache_path(test.config.codex_home.as_path())?)
++    } else {
++        None
++    };
++    let original_cache = if let Some(cache_path) = cache_path.as_ref() {
+         let contents = fs::read(&cache_path)?;
+         let mut permissions = fs::metadata(&cache_path)?.permissions();
+         permissions.set_readonly(true);
+@@ -1715,7 +1719,7 @@
+     let initial_fetches = usize::from(scenario != "static_catalog");
+     assert_eq!(initial_fetch.requests().len(), initial_fetches);
+     if let Some(original_cache) = original_cache {
+-        assert_eq!(fs::read(&cache_path)?, original_cache);
++        assert_eq!(fs::read(cache_path.as_ref().expect("cache path"))?, original_cache);
+     }
+     test.codex.shutdown_and_wait().await?;
+     server.verify().await;
+diff --git a/model-provider/src/models_originator_tests.rs b/model-provider/src/models_originator_tests.rs
+--- a/model-provider/src/models_originator_tests.rs
++++ b/model-provider/src/models_originator_tests.rs
+@@ -188,11 +188,8 @@
+             assert!(manager.for_originator(originator).is_none());
+         }
+     }
+-    assert!(home.path().join("models_cache.json").exists());
+-    assert!(
+-        home.path()
+-            .join("models_cache.codex_work_cca.json")
+-            .exists()
+-    );
+-    assert!(home.path().join("models_cache.chatgpt_cca.json").exists());
++    let cache_dir = home.path().join("models_cache");
++    assert!(cache_dir.is_dir());
++    assert!(cache_dir.join("codex_work_cca").is_dir());
++    assert!(cache_dir.join("chatgpt_cca").is_dir());
+ }

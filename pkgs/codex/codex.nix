@@ -150,6 +150,8 @@ rustPlatform.buildRustPackage (finalAttrs: {
     # https://github.com/openai/codex/issues/48195
     ./patches/nix/no-daemon_auto_start.patch
     ./patches/deny-protected-metadata.patch
+    ./patches/identity-based-model-cache.patch
+    ./patches/respect-cache-on-worker-start.patch
   ];
 
   postPatch = ''
