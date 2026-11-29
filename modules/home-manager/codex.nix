@@ -121,7 +121,9 @@ let
       model = "gpt-6.2-astra";
       model_reasoning_effort = "max";
       model_providers.donner-op =
-        provider "OpenAI API (OP)" "https://api.openai.com/v1" opToken;
+        (provider "OpenAI API (OP)" "https://api.openai.com/v1" opToken) // {
+          model_catalog_url = "https://chatgpt.com/backend-api/codex/models";
+        };
       service_tier = "default";
     };
   };
