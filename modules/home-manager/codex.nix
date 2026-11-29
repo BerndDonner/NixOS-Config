@@ -2,7 +2,11 @@
 { config, pkgs, lib, ... }:
 
 let
-  codex = pkgs.unstable.codex;
+  codex = pkgs.unstable.codex.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [
+      ../../pkgs/codex/patches/deny-protected-metadata.patch
+    ];
+  });
   toml = pkgs.formats.toml { };
   home = config.home.homeDirectory;
   codexHome = "${home}/.codex";

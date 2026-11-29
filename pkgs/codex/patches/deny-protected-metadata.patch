@@ -1,0 +1,74 @@
+diff --git a/linux-sandbox/src/bwrap.rs b/linux-sandbox/src/bwrap.rs
+--- a/linux-sandbox/src/bwrap.rs
++++ b/linux-sandbox/src/bwrap.rs
+@@ -675,6 +675,9 @@
+             root,
+             protected_metadata_names,
+         );
++        // Metadata restoration must not reintroduce a read-only mount for an
++        // explicitly denied path. The deny phase masks it after the writable bind.
++        read_only_subpaths.retain(|path| !unreadable_paths.contains(path));
+         if let Some(target) = &symlink_target {
+             read_only_subpaths = remap_paths_for_symlink_target(read_only_subpaths, root, target);
+             deferred_read_only_subpaths =
+diff --git a/linux-sandbox/src/bwrap_tests.rs b/linux-sandbox/src/bwrap_tests.rs
+--- a/linux-sandbox/src/bwrap_tests.rs
++++ b/linux-sandbox/src/bwrap_tests.rs
+@@ -753,4 +753,57 @@
+     assert!(synthetic_targets.contains(&PathBuf::from(&dot_codex)));
++}
++
++#[test]
++fn explicit_deny_takes_precedence_over_missing_protected_metadata_masks() {
++    for name in [".aws", ".codex", ".agents", ".git"] {
++        let temp_dir = TempDir::new().expect("temp dir");
++        let root = temp_dir.path();
++        let denied = root.join(name);
++        let policy = FileSystemSandboxPolicy::restricted(vec![
++            FileSystemSandboxEntry {
++                path: FileSystemPath::Special {
++                    value: FileSystemSpecialPath::Root,
++                },
++                access: FileSystemAccessMode::Read,
++                missing_path_behavior: None,
++            },
++            FileSystemSandboxEntry {
++                path: AbsolutePathBuf::from_absolute_path(root)
++                    .expect("absolute root")
++                    .into(),
++                access: FileSystemAccessMode::Write,
++                missing_path_behavior: None,
++            },
++            FileSystemSandboxEntry {
++                path: AbsolutePathBuf::from_absolute_path(&denied)
++                    .expect("absolute denied path")
++                    .into(),
++                access: FileSystemAccessMode::Deny,
++                missing_path_behavior: None,
++            },
++        ]);
++        let args = create_filesystem_args(&policy, root, BwrapOptions::default())
++            .expect("filesystem args");
++        assert_empty_file_bound_without_perms(&args.args, &denied);
++        let denied_str = path_to_string(&denied);
++        assert!(
++            !args.args.windows(2).any(|window| {
++                window == ["--tmpfs", denied_str.as_str()]
++            }),
++            "denied metadata must not also receive a directory mask: {:#?}",
++            args.args,
++        );
++        let synthetic_targets = synthetic_mount_target_paths(&args);
++        assert_eq!(
++            synthetic_targets.iter().filter(|path| *path == &denied).count(),
++            1,
++        );
++        for other in [".aws", ".codex", ".agents", ".git"] {
++            if other != name {
++                assert_empty_directory_mounted_read_only(&args.args, &root.join(other));
++            }
++        }
++    }
+ }
+ 
+ #[test]
