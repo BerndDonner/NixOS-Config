@@ -14,8 +14,9 @@ The source is fetched from OpenAI, not from nixpkgs. Build dependencies
 - tests/: imported package integration tests
 
 The flake output .#codex and pkgs.codex on kitty/tracy share this definition.
-The Home Manager module adds the existing profile launcher; it does not
-build a second Codex version. Credentials, profiles and CODEX_HOME are unchanged.
+The Home Manager module adds the profile launcher; it does not build a
+second Codex version. Credentials, profile names and CODEX_HOME are unchanged.
+See Policy and state below.
 
 ## Update
 
@@ -150,3 +151,63 @@ not a complete security audit.
   and codex-app-server. The development environment must retain the
   package's native dependencies, vendored sources and build variables.
 - The update script's real new-release path has not yet been validated.
+
+## Policy and state
+
+Nix owns policy; Codex owns state. The profile settings in
+`modules/home-manager/codex.nix` are serialized into TOML inline values
+and passed as CLI `-c` overrides by the launcher. Nested tables are
+passed whole so that literal keys containing dots (including filesystem
+paths) are not interpreted as dotted CLI paths. API keys are still
+obtained by the existing SOPS commands; decrypted keys are never passed
+as arguments.
+
+The native free, plus and op profiles remain in use. Codex owns
+`~/.codex/config.toml` and the writable `{free,plus,op}.config.toml`
+files, creating them as needed. Trust decisions, UI preferences and
+notices can be saved without writing to the Nix store. Do not manage
+these files with home.file. The launcher defaults to plus, recognizes
+explicit free/plus/op profile selection, and retains the existing
+unprofiled management-command dispatch.
+
+The declared provider, model, effort, permissions and other configured
+values take precedence over stored user and project settings at launch.
+An explicit user CLI override can still take precedence over launcher
+defaults. TOML tables are recursively merged, so extra settings from
+lower layers may remain effective. This is not a new hard security
+boundary. System-wide requirements and any changes to escalation behavior
+are deliberately deferred; do not mistake launcher overrides for
+mandatory requirements. The existing permission policy and token handling
+are otherwise unchanged.
+
+### TEMPORARY: migration from Home Manager profile links
+
+TODO(remove after verified on both kitty and tracy): remove this subsection.
+
+No custom activation or startup migration is needed. The pinned Home
+Manager's linkGeneration cleanup removes obsolete generation-owned
+symlinks and preserves paths that are no longer Home Manager symlinks.
+After activation, with Codex closed, verify that none of
+free.config.toml, plus.config.toml and op.config.toml is still a symlink
+into the Nix store. Absent files are expected until Codex creates them.
+If a stale link remains, inspect its target before removing just that
+link; never delete a regular profile file or the entire CODEX_HOME.
+
+- [ ] kitty: activate; save trust in a fresh trusted test directory,
+  restart, verify persisted trust and all three model/provider defaults;
+  rebuild again and verify the saved state survives.
+- [ ] tracy: same checks.
+
+Retain the base config, auth, sessions, databases and caches unchanged.
+Rollback to a generation that manages the old profile links may conflict
+with new regular profile files; back those files up outside CODEX_HOME
+before resolving such a collision. Never overwrite saved state blindly.
+
+### Policy/state regression checks
+
+Repeat the sandbox regression for all profiles after activating the new
+launcher. Check explicit and default profile selection, exec, resume,
+sandbox, login and other management commands as applicable. Verify that
+the model set by Nix takes precedence after restart even if the TUI saves
+a different model. The Home Manager activation and effective CLI policy
+must be tested on a NixOS host; no Rust rebuild is needed.

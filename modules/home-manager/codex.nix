@@ -3,7 +3,6 @@
 
 let
   codex = pkgs.codex;
-  toml = pkgs.formats.toml { };
   home = config.home.homeDirectory;
   codexHome = "${home}/.codex";
 
@@ -124,9 +123,27 @@ let
     };
   };
 
-  # Select Plus for ordinary invocations without making config.toml
-  # read-only. Management subcommands do not accept --profile in Codex
-  # the currently supported release; keep their native behavior (login is explicitly OAuth).
+  # Serialize the current Nix policy as TOML inline values. Passing complete
+  # top-level tables avoids dotted-path parsing of literal filesystem keys
+  # (e.g. /home/.../.ssh). JSON string escaping is valid TOML for our values.
+  inlineToml = value:
+    if builtins.isAttrs value then
+      "{ " + lib.concatStringsSep ", " (lib.mapAttrsToList
+        (key: item: "${builtins.toJSON key} = ${inlineToml item}") value) + " }"
+    else if builtins.isList value then
+      "[" + lib.concatMapStringsSep ", " inlineToml value + "]"
+    else if builtins.isString value || builtins.isBool value || builtins.isInt value then
+      builtins.toJSON value
+    else
+      throw "Unsupported value in Codex launcher policy";
+
+  profileArgs = lib.mapAttrs (_: settings:
+    lib.concatLists (lib.mapAttrsToList
+      (key: value: [ "-c" "${key}=${inlineToml value}" ]) settings)
+  ) profiles;
+
+  # Nix owns policy; Codex owns state. Native profile files are writable.
+  # Apply policy on every launch; preserve management-subcommand behavior.
   launcher = pkgs.writeShellScriptBin "codex" ''
     export CODEX_HOME=${lib.escapeShellArg codexHome}
     unset OPENAI_API_KEY CODEX_API_KEY OPENROUTER_API_KEY OPENAI_BASE_URL
@@ -140,16 +157,54 @@ let
         ;;
     esac
 
-    for arg in "$@"; do
+    args=("$@")
+    profile=""
+    explicit_profile=false
+    for ((i=0; i<''${#args[@]}; i++)); do
+      arg="''${args[i]}"
       case "$arg" in
         --) break ;;
-        -p|--profile|--profile=*|-p?*)
-          exec ${lib.getExe codex} "$@"
+        -c|--config)
+          # Skip the value of an explicit config override.
+          i=$((i + 1))
+          ;;
+        -p|--profile)
+          if (( i + 1 >= ''${#args[@]} )); then
+            echo "Missing Codex profile name" >&2
+            exit 2
+          fi
+          i=$((i + 1))
+          profile="''${args[i]}"
+          explicit_profile=true
+          ;;
+        --profile=*)
+          profile="''${arg#--profile=}"
+          explicit_profile=true
+          ;;
+        -p?*)
+          profile="''${arg#-p}"
+          profile="''${profile#=}"
+          explicit_profile=true
           ;;
       esac
     done
 
-    exec ${lib.getExe codex} --profile plus "$@"
+    if [[ "$explicit_profile" == false ]]; then
+      profile=plus
+      set -- --profile plus "$@"
+    fi
+
+    case "$profile" in
+      ${lib.concatStringsSep "\n      " (lib.mapAttrsToList
+        (name: args: "${name}) policy=( ${lib.escapeShellArgs args} ) ;;")
+        profileArgs)}
+      *)
+        echo "Unsupported Codex profile: $profile (expected free, plus or op)" >&2
+        exit 2
+        ;;
+    esac
+
+    exec ${lib.getExe codex} "''${policy[@]}" "$@"
   '';
 
   # Keep upstream completions and helper binaries. The wrapper execs the
@@ -168,11 +223,4 @@ in
   # Codex otherwise warns about missing bwrap on PATH and uses its bundled link.
   home.packages = [ profiledCodex pkgs.unstable.bubblewrap ];
 
-  # Native Codex profile files. Authentication, sessions, project trust and
-  # the base config remain writable runtime state under the same CODEX_HOME.
-  home.file = lib.mapAttrs' (name: settings:
-    lib.nameValuePair ".codex/${name}.config.toml" {
-      source = toml.generate "codex-${name}.toml" settings;
-    }
-  ) profiles;
 }
