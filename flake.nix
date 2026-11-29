@@ -102,6 +102,11 @@
         };
       };
 
+      # Independent Codex source pin; build dependencies from unstable.
+      overlayCodex = final: prev: {
+        codex = final.unstable.callPackage ./pkgs/codex/codex.nix { };
+      };
+
       overlayPygameAvx2 =
         import ./overlays/pygame-avx2.nix;
 
@@ -144,6 +149,7 @@
 
         overlays = [
           overlayUnstable
+          overlayCodex
           overlayPygameAvx2
           overlayContext
           overlayTioFork
@@ -190,6 +196,7 @@
             {
               nixpkgs.overlays = [
                 overlayUnstable
+                overlayCodex
                 overlayPygameAvx2
                 overlayContext
               ];
@@ -226,6 +233,7 @@
             {
               nixpkgs.overlays = [
                 overlayUnstable
+                overlayCodex
                 overlayPygameAvx2
                 overlayContext
               ];
@@ -311,6 +319,8 @@
           contextRevision = inputs.context-src.rev or "unknown";
         };
 
+        codex = pkgs.codex;
+
         nordvpn =
           pkgs.callPackage ./pkgs/nordvpn/nordvpn.nix { };
 
@@ -334,6 +344,7 @@
       # -----------------------------------------------------------------------
       overlays = {
         unstable = overlayUnstable;
+        codex = overlayCodex;
         pygame-avx2 = overlayPygameAvx2;
         context = overlayContext;
         tio-fork = overlayTioFork;

@@ -2,11 +2,7 @@
 { config, pkgs, lib, ... }:
 
 let
-  codex = pkgs.unstable.codex.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [
-      ../../pkgs/codex/patches/deny-protected-metadata.patch
-    ];
-  });
+  codex = pkgs.codex;
   toml = pkgs.formats.toml { };
   home = config.home.homeDirectory;
   codexHome = "${home}/.codex";
@@ -130,7 +126,7 @@ let
 
   # Select Plus for ordinary invocations without making config.toml
   # read-only. Management subcommands do not accept --profile in Codex
-  # 0.171.0; keep their native behavior (login is explicitly OAuth).
+  # the currently supported release; keep their native behavior (login is explicitly OAuth).
   launcher = pkgs.writeShellScriptBin "codex" ''
     export CODEX_HOME=${lib.escapeShellArg codexHome}
     unset OPENAI_API_KEY CODEX_API_KEY OPENROUTER_API_KEY OPENAI_BASE_URL
@@ -157,7 +153,7 @@ let
   '';
 
   # Keep upstream completions and helper binaries. The wrapper execs the
-  # real Nixpkgs binary, so its packaged resources remain discoverable.
+  # real packaged binary, so its packaged resources remain discoverable.
   profiledCodex = pkgs.symlinkJoin {
     name = "codex-profiled-${codex.version}";
     paths = [ codex ];
@@ -168,7 +164,7 @@ let
   };
 in
 {
-  # Use the same Bubblewrap package as the Unstable Codex derivation.
+  # Use the same Bubblewrap package as the local Codex derivation.
   # Codex otherwise warns about missing bwrap on PATH and uses its bundled link.
   home.packages = [ profiledCodex pkgs.unstable.bubblewrap ];
 
