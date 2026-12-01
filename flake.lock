@@ -182,6 +182,22 @@
         "type": "github"
       }
     },
+    "nixpkgs-kitty-kernel": {
+      "locked": {
+        "lastModified": 1796020869,
+        "narHash": "sha256-jUnXp3BS27F5TjsJ9xoY1wd+FWLFX8XU2AI+4c2gSBo=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "7687e73ff4391c39d61e37f5628756e47bfb0cdf",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "nixpkgs-unstable": {
       "locked": {
         "lastModified": 1795440876,
@@ -208,6 +224,7 @@
         "helix": "helix",
         "home-manager": "home-manager",
         "nixpkgs": "nixpkgs",
+        "nixpkgs-kitty-kernel": "nixpkgs-kitty-kernel",
         "nixpkgs-unstable": "nixpkgs-unstable",
         "steel": "steel",
         "tio-src": "tio-src"
