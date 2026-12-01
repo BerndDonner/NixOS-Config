@@ -83,10 +83,43 @@ each update. A patch applying cleanly is not proof of semantic compatibility.
   a 30000 ms local cap. Plus and op retain upstream retry behavior.
 
 Both patches include regression tests. Upstream patch contexts were checked
-against the pinned source; the patched Rust build and test execution are
-still pending. Remove each patch when equivalent upstream behavior is verified.
+against the pinned source. The patched production build and black-box tests
+passed on kitty on 2026-12-01; targeted Rust unit tests remain pending.
+Remove each patch when equivalent upstream behavior is verified.
 
 ### Retry regression checks
+
+Run the black-box test against the installed Linux binary from the repository root:
+
+```bash
+python3 pkgs/codex/tests/test-retry-policy.py --quick
+python3 pkgs/codex/tests/test-retry-policy.py
+```
+
+The test recognizes the NixOS-Config launcher or accepts an explicit native
+binary via `--codex`. It uses temporary HOME and CODEX_HOME directories,
+an allowlisted environment and an ephemeral loopback HTTP server, with no
+real provider credentials or model requests. No Rust rebuild is required.
+The quick test checks the first two backoff intervals; the full test checks
+all five, including the cap. A nonzero script exit indicates a failed check.
+
+Recorded on kitty, 2026-12-01, Codex 0.172.0: both runs passed all five
+cases. Full-run measured HTTP request intervals (seconds):
+
+| Case | Observed |
+| --- | --- |
+| Configured backoff | 2.201, 4.771, 8.984, 17.027, 30.027 |
+| Longer server deadline | 10.028 |
+| No Retry-After | One request, no retry |
+| Terminal insufficient_quota | One request, quota error |
+| Unconfigured provider | 1.031, 1.024 |
+
+The cap is on the internal delay, not the measured request interval;
+transport and scheduling overhead account for the small excess. The
+terminal 429 events included the expected provider diagnostics and
+excluded the synthetic private header/body markers. This verifies the
+tested paths, not all upstream error handling or all possible secret
+redaction cases.
 
 Run targeted Rust tests in the package's development build environment:
 `http_429_reports_selected_provider_diagnostics`,
