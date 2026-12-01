@@ -66,6 +66,43 @@ and the corresponding regression checks pass without it. Review upstream
 models-manager, model-provider and app-server refresh-worker changes at
 each update. A patch applying cleanly is not proof of semantic compatibility.
 
+## Local retry patches (0.172.0)
+
+- `improve-http-error-reporting.patch`: retains selected diagnostic fields
+  for otherwise unclassified HTTP 429 responses (provider message, limit
+  source, upstream message, origin, generation ID and Retry-After).
+  No full header or body dump. Text is bounded and control characters are
+  filtered, but upstream messages can still contain sensitive details.
+  Do not publish logs without inspecting them.
+- `configurable-retry-backoff.patch`: adds optional provider-specific
+  `stream_retry_initial_delay_ms` and `stream_retry_max_delay_ms` settings.
+  Local exponential delays use positive jitter of up to 25%, capped at
+  the configured maximum; a longer server deadline always takes precedence.
+  The patch preserves upstream retry eligibility and retry counts.
+  The free profile enables five retries with a 2000 ms initial delay and
+  a 30000 ms local cap. Plus and op retain upstream retry behavior.
+
+Both patches include regression tests. Upstream patch contexts were checked
+against the pinned source; the patched Rust build and test execution are
+still pending. Remove each patch when equivalent upstream behavior is verified.
+
+### Retry regression checks
+
+Run targeted Rust tests in the package's development build environment:
+`http_429_reports_selected_provider_diagnostics`,
+`http_429_bounds_diagnostics_and_omits_unknown_json_fields`,
+`configured_stream_retry_backoff_is_opt_in_and_bounded`,
+`configured_stream_retry_backoff_rejects_invalid_delays` and
+`configured_stream_retry_deadline_respects_server_advice`.
+The existing retry eligibility, deadline and quota-classification tests
+must continue passing. Prefer a local mock provider rather than deliberately
+exhausting a real free provider's limits.
+
+If free encounters a real 429, inspect the TUI and SQLite logs for provider
+diagnostics and the selected retry delays. With Retry-After: 1, nominal
+local delays are 2, 4, 8, 16 and 30 seconds; jitter adds at most 7.5 seconds
+in total. Longer server deadlines can increase this substantially.
+
 ## Regression procedure
 
 After building and activating the candidate package, run from a directory
@@ -193,9 +230,12 @@ into the Nix store. Absent files are expected until Codex creates them.
 If a stale link remains, inspect its target before removing just that
 link; never delete a regular profile file or the entire CODEX_HOME.
 
-- [ ] kitty: activate; save trust in a fresh trusted test directory,
-  restart, verify persisted trust and all three model/provider defaults;
-  rebuild again and verify the saved state survives.
+- [x] kitty: migration confirmed by the user on 2026-12-01; all three
+  profile files are regular user-owned files with mode 0600, and all
+  contain a persisted trusted project. Free also contains a second trusted
+  project. The supplied output does not independently establish a further
+  rebuild or all effective model/provider defaults; keep those in the
+  general regression checks below.
 - [ ] tracy: same checks.
 
 Retain the base config, auth, sessions, databases and caches unchanged.
