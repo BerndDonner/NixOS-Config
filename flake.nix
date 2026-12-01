@@ -189,7 +189,7 @@
 
           specialArgs = {
             kittyKernelPackages =
-              inputs.nixpkgs-kitty-kernel.legacyPackages.x86_64-linux.linuxPackages_testing;
+              inputs.nixpkgs-kitty-kernel.legacyPackages.x86_64-linux.linuxPackages_latest;
           };
 
           modules = [
