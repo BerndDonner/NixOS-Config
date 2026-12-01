@@ -104,7 +104,11 @@ let
       model = "particle-ai/particle-1:free";
       model_reasoning_effort = "medium";
       model_providers.donner-free =
-        provider "OpenRouter Free" "https://openrouter.ai/api/v1" freeToken;
+        (provider "OpenRouter Free" "https://openrouter.ai/api/v1" freeToken) // {
+          stream_max_retries = 5;
+          stream_retry_initial_delay_ms = 2000;
+          stream_retry_max_delay_ms = 30000;
+        };
       web_search = "disabled";
       features = {
         apps = false;

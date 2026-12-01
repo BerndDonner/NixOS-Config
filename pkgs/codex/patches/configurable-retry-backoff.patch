@@ -1,0 +1,564 @@
+diff --git a/model-provider-info/src/lib.rs b/model-provider-info/src/lib.rs
+--- a/model-provider-info/src/lib.rs
++++ b/model-provider-info/src/lib.rs
+@@ -72,6 +72,8 @@
+ 
+ const DEFAULT_STREAM_IDLE_TIMEOUT_MS: u64 = 300_000;
+ const DEFAULT_STREAM_MAX_RETRIES: u64 = 5;
++const DEFAULT_STREAM_RETRY_MAX_DELAY_MS: u64 = 30_000;
++const MAX_STREAM_RETRY_DELAY_MS: u64 = 300_000;
+ const DEFAULT_REQUEST_MAX_RETRIES: u64 = 4;
+ const DEFAULT_CREDENTIAL_EXPORT_TIMEOUT_MS: u64 = 30_000;
+ const DEFAULT_AWS_AUTH_REFRESH_TIMEOUT_MS: u64 = 300_000;
+@@ -212,6 +214,10 @@
+     pub request_max_retries: Option<u64>,
+     /// Number of times to retry reconnecting a dropped streaming response before failing.
+     pub stream_max_retries: Option<u64>,
++    /// Optional first Responses stream retry delay in milliseconds, enabling local exponential backoff.
++    pub stream_retry_initial_delay_ms: Option<u64>,
++    /// Maximum local stream retry delay in milliseconds, including jitter. Defaults to 30000 when enabled.
++    pub stream_retry_max_delay_ms: Option<u64>,
+     /// Idle timeout (in milliseconds) to wait for activity on a streaming response before treating
+     /// the connection as lost.
+     pub stream_idle_timeout_ms: Option<u64>,
+@@ -356,6 +362,21 @@
+     }
+ 
+     pub fn validate(&self) -> std::result::Result<(), String> {
++        if let Some(initial) = self.stream_retry_initial_delay_ms {
++            let maximum = self
++                .stream_retry_max_delay_ms
++                .unwrap_or(DEFAULT_STREAM_RETRY_MAX_DELAY_MS);
++            if initial == 0 || initial > maximum || maximum > MAX_STREAM_RETRY_DELAY_MS {
++                return Err(format!(
++                    "provider stream retry delays must satisfy 1 <= initial <= max <= {MAX_STREAM_RETRY_DELAY_MS} ms"
++                ));
++            }
++        } else if self.stream_retry_max_delay_ms.is_some() {
++            return Err(
++                "provider stream_retry_max_delay_ms requires stream_retry_initial_delay_ms"
++                    .to_string(),
++            );
++        }
+         if self.is_gcp() {
+             self.validate_gcp_credential_file()?;
+         }
+@@ -556,6 +577,20 @@
+             .min(MAX_STREAM_MAX_RETRIES)
+     }
+ 
++    /// Bounds of the configured local exponential delay with up to 25% positive jitter.
++    /// The retry count starts at one. The local cap never caps a server deadline.
++    pub fn stream_retry_backoff_bounds(&self, retry_count: u64) -> Option<(u64, u64)> {
++        let initial = self.stream_retry_initial_delay_ms?;
++        let maximum = self
++            .stream_retry_max_delay_ms
++            .unwrap_or(DEFAULT_STREAM_RETRY_MAX_DELAY_MS)
++            .clamp(1, MAX_STREAM_RETRY_DELAY_MS);
++        let multiplier = 1u64 << retry_count.saturating_sub(1).min(63);
++        let nominal = initial.max(1).saturating_mul(multiplier).min(maximum);
++        let upper = nominal.saturating_add(nominal / 4).min(maximum);
++        Some((nominal, upper))
++    }
++
+     /// Effective idle timeout for streaming responses.
+     pub fn stream_idle_timeout(&self) -> Duration {
+         self.stream_idle_timeout_ms
+@@ -605,6 +640,8 @@
+             // Use global defaults for retry/timeout unless overridden in config.toml.
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: true,
+@@ -648,6 +685,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
+@@ -688,6 +727,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
+@@ -933,6 +974,8 @@
+         env_http_headers: None,
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/model-provider-info/src/model_provider_info_tests.rs b/model-provider-info/src/model_provider_info_tests.rs
+--- a/model-provider-info/src/model_provider_info_tests.rs
++++ b/model-provider-info/src/model_provider_info_tests.rs
+@@ -6,6 +6,59 @@
+ use tempfile::tempdir;
+ 
+ #[test]
++fn configured_stream_retry_backoff_is_opt_in_and_bounded() {
++    assert_eq!(
++        ModelProviderInfo::default().stream_retry_backoff_bounds(1),
++        None,
++    );
++    let provider: ModelProviderInfo = toml::from_str(
++        "stream_retry_initial_delay_ms = 2000\nstream_retry_max_delay_ms = 30000",
++    )
++    .unwrap();
++    provider.validate().unwrap();
++    let bounds: Vec<_> = (1..=5)
++        .map(|n| provider.stream_retry_backoff_bounds(n).unwrap())
++        .collect();
++    assert_eq!(
++        bounds,
++        vec![(2000, 2500), (4000, 5000), (8000, 10000), (16000, 20000), (30000, 30000)]
++    );
++    assert_eq!(
++        provider.stream_retry_backoff_bounds(u64::MAX),
++        Some((30000, 30000)),
++    );
++    let roundtrip: ModelProviderInfo =
++        toml::from_str(&toml::to_string(&provider).unwrap()).unwrap();
++    assert_eq!(roundtrip, provider);
++}
++
++#[test]
++fn configured_stream_retry_backoff_rejects_invalid_delays() {
++    for (initial, maximum) in [
++        (None, Some(1000)),
++        (Some(0), None),
++        (Some(1000), Some(500)),
++        (Some(1000), Some(300001)),
++    ] {
++        let provider = ModelProviderInfo {
++            stream_retry_initial_delay_ms: initial,
++            stream_retry_max_delay_ms: maximum,
++            ..Default::default()
++        };
++        assert!(provider.validate().is_err(), "{provider:?}");
++    }
++    let provider = ModelProviderInfo {
++        stream_retry_initial_delay_ms: Some(2000),
++        ..Default::default()
++    };
++    provider.validate().unwrap();
++    assert_eq!(
++        provider.stream_retry_backoff_bounds(5),
++        Some((30000, 30000)),
++    );
++}
++
++#[test]
+ fn runtime_internal_metadata_opt_in_is_not_serialized_or_configurable() {
+     let trusted = ModelProviderInfo {
+         include_internal_metadata: true,
+@@ -91,6 +144,8 @@
+         env_http_headers: None,
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -133,6 +188,8 @@
+         env_http_headers: None,
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -179,6 +236,8 @@
+         }),
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -374,6 +433,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
+diff --git a/core/src/responses_retry.rs b/core/src/responses_retry.rs
+--- a/core/src/responses_retry.rs
++++ b/core/src/responses_retry.rs
+@@ -159,7 +159,21 @@
+ 
+     if retry_state.retries < max_retries {
+         retry_state.retries = retry_count;
+-        log_retry(request, turn_context, &err, retry_count, max_retries, delay);
++        let now = Instant::now();
++        let configured_deadline = turn_context
++            .provider
++            .info()
++            .stream_retry_backoff_bounds(retry_count)
++            .map(|(lower_ms, upper_ms)| {
++                now + Duration::from_millis(rand::random_range(lower_ms..=upper_ms))
++            });
++        let log_delay = if configured_deadline.is_some() {
++            response_retry_deadline(now, delay, retry_after, configured_deadline)
++                .saturating_duration_since(now)
++        } else {
++            delay
++        };
++        log_retry(request, turn_context, &err, retry_count, max_retries, log_delay);
+ 
+         // In release builds, hide the first websocket retry notification to reduce noisy
+         // transient reconnect messages. In debug builds, keep full visibility for diagnosis.
+@@ -178,7 +192,7 @@
+         }
+         // Use one clock sample so local backoff telemetry retains the selected delay.
+         let now = Instant::now();
+-        let retry_at = retry_after.map(RetryAfter::deadline).unwrap_or(now + delay);
++        let retry_at = response_retry_deadline(now, delay, retry_after, configured_deadline);
+         let delay = retry_at.saturating_duration_since(now);
+         codex_client::record_retry!(retry_count, delay, operation);
+         tokio::time::sleep_until(retry_at).await;
+@@ -194,6 +208,22 @@
+     Err(err)
+ }
+ 
++/// A configured local deadline is a floor, not a cap on server retry advice.
++/// Without configuration, preserve the original server-directed retry behavior.
++fn response_retry_deadline(
++    now: Instant,
++    delay: Duration,
++    retry_after: Option<RetryAfter>,
++    configured_deadline: Option<Instant>,
++) -> Instant {
++    match (retry_after, configured_deadline) {
++        (Some(advice), Some(local)) => advice.deadline().max(local),
++        (Some(advice), None) => advice.deadline(),
++        (None, Some(local)) => local,
++        (None, None) => now + delay,
++    }
++}
++
+ fn log_retry(
+     request: ResponsesStreamRequest,
+     turn_context: &TurnContext,
+diff --git a/core/src/responses_retry_tests.rs b/core/src/responses_retry_tests.rs
+--- a/core/src/responses_retry_tests.rs
++++ b/core/src/responses_retry_tests.rs
+@@ -13,6 +13,40 @@
+ use tokio::time::Instant;
+ use tracing_test::internal::MockWriter;
+ 
++#[tokio::test(start_paused = true)]
++async fn configured_stream_retry_deadline_respects_server_advice() {
++    let now = Instant::now();
++    let fallback = Duration::from_millis(200);
++    let short = RetryAfter::from_delay(Duration::from_secs(1)).unwrap();
++    let long = RetryAfter::from_delay(Duration::from_secs(90)).unwrap();
++    let local = now + Duration::from_secs(8);
++    assert_eq!(
++        super::response_retry_deadline(now, fallback, Some(short), None),
++        short.deadline(),
++    );
++    assert_eq!(
++        super::response_retry_deadline(now, fallback, None, None),
++        now + fallback,
++    );
++    assert_eq!(
++        super::response_retry_deadline(now, fallback, Some(short), Some(local)),
++        local,
++    );
++    assert_eq!(
++        super::response_retry_deadline(now, fallback, Some(long), Some(local)),
++        long.deadline(),
++    );
++    assert_eq!(
++        super::response_retry_deadline(now, fallback, None, Some(local)),
++        local,
++    );
++    tokio::time::advance(Duration::from_secs(3)).await;
++    assert_eq!(
++        super::response_retry_deadline(Instant::now(), fallback, Some(short), Some(local)),
++        local,
++    );
++}
++
+ #[tokio::test]
+ async fn sampling_retry_logs_stream_error_context() {
+     let (_session, turn_context) = make_session_and_context().await;
+diff --git a/config/src/thread_config/remote.rs b/config/src/thread_config/remote.rs
+--- a/config/src/thread_config/remote.rs
++++ b/config/src/thread_config/remote.rs
+@@ -191,6 +191,8 @@
+         env_http_headers: provider.env_http_headers.map(|map| map.values),
+         request_max_retries: provider.request_max_retries,
+         stream_max_retries: provider.stream_max_retries,
++        stream_retry_initial_delay_ms: provider.stream_retry_initial_delay_ms,
++        stream_retry_max_delay_ms: provider.stream_retry_max_delay_ms,
+         stream_idle_timeout_ms: provider.stream_idle_timeout_ms,
+         websocket_connect_timeout_ms: provider.websocket_connect_timeout_ms,
+         requires_openai_auth: provider.requires_openai_auth,
+@@ -233,6 +235,8 @@
+         env_http_headers,
+         request_max_retries,
+         stream_max_retries,
++        stream_retry_initial_delay_ms,
++        stream_retry_max_delay_ms,
+         stream_idle_timeout_ms,
+         websocket_connect_timeout_ms,
+         requires_openai_auth,
+@@ -262,6 +266,8 @@
+         env_http_headers: env_http_headers.map(|values| proto::StringMap { values }),
+         request_max_retries,
+         stream_max_retries,
++        stream_retry_initial_delay_ms,
++        stream_retry_max_delay_ms,
+         stream_idle_timeout_ms,
+         websocket_connect_timeout_ms,
+         requires_openai_auth,
+@@ -554,6 +560,8 @@
+                             }),
+                             request_max_retries: Some(7),
+                             stream_max_retries: Some(8),
++                            stream_retry_initial_delay_ms: Some(2000),
++                            stream_retry_max_delay_ms: Some(30000),
+                             stream_idle_timeout_ms: Some(9_000),
+                             websocket_connect_timeout_ms: Some(10_000),
+                             requires_openai_auth: false,
+@@ -618,6 +626,8 @@
+             )])),
+             request_max_retries: Some(7),
+             stream_max_retries: Some(8),
++            stream_retry_initial_delay_ms: Some(2000),
++            stream_retry_max_delay_ms: Some(30000),
+             stream_idle_timeout_ms: Some(9_000),
+             websocket_connect_timeout_ms: Some(10_000),
+             requires_openai_auth: false,
+diff --git a/config/src/thread_config/proto/codex.thread_config.v1.proto b/config/src/thread_config/proto/codex.thread_config.v1.proto
+--- a/config/src/thread_config/proto/codex.thread_config.v1.proto
++++ b/config/src/thread_config/proto/codex.thread_config.v1.proto
+@@ -54,6 +54,8 @@
+   optional string location = 21;
+   optional string credential_file = 22;
+   optional ModelProviderCapabilities capabilities = 23;
++  optional uint64 stream_retry_initial_delay_ms = 24;
++  optional uint64 stream_retry_max_delay_ms = 25;
+ }
+ 
+ message ModelProviderCapabilities {
+diff --git a/config/src/thread_config/proto/codex.thread_config.v1.rs b/config/src/thread_config/proto/codex.thread_config.v1.rs
+--- a/config/src/thread_config/proto/codex.thread_config.v1.rs
++++ b/config/src/thread_config/proto/codex.thread_config.v1.rs
+@@ -87,6 +87,10 @@
+     pub credential_file: ::core::option::Option<::prost::alloc::string::String>,
+     #[prost(message, optional, tag = "23")]
+     pub capabilities: ::core::option::Option<ModelProviderCapabilities>,
++    #[prost(uint64, optional, tag = "24")]
++    pub stream_retry_initial_delay_ms: ::core::option::Option<u64>,
++    #[prost(uint64, optional, tag = "25")]
++    pub stream_retry_max_delay_ms: ::core::option::Option<u64>,
+ }
+ #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+ pub struct ModelProviderCapabilities {
+diff --git a/core/config.schema.json b/core/config.schema.json
+--- a/core/config.schema.json
++++ b/core/config.schema.json
+@@ -3432,6 +3432,18 @@
+           "minimum": 0.0,
+           "type": "integer"
+         },
++        "stream_retry_initial_delay_ms": {
++          "description": "Optional first Responses stream retry delay in milliseconds, enabling local exponential backoff.",
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": "integer"
++        },
++        "stream_retry_max_delay_ms": {
++          "description": "Maximum local stream retry delay in milliseconds, including jitter. Defaults to 30000 when enabled.",
++          "format": "uint64",
++          "minimum": 0.0,
++          "type": "integer"
++        },
+         "supports_standalone_web_search": {
+           "default": false,
+           "description": "Whether this provider supports the standalone web-search endpoint.",
+diff --git a/core/src/thread_manager/model_catalog.rs b/core/src/thread_manager/model_catalog.rs
+--- a/core/src/thread_manager/model_catalog.rs
++++ b/core/src/thread_manager/model_catalog.rs
+@@ -178,6 +178,8 @@
+             == ModelProviderInfo {
+                 request_max_retries: self.provider.request_max_retries,
+                 stream_max_retries: self.provider.stream_max_retries,
++                stream_retry_initial_delay_ms: self.provider.stream_retry_initial_delay_ms,
++                stream_retry_max_delay_ms: self.provider.stream_retry_max_delay_ms,
+                 supports_websockets: self.provider.supports_websockets,
+                 ..provider.clone()
+             }
+diff --git a/login/src/auth_env_telemetry.rs b/login/src/auth_env_telemetry.rs
+--- a/login/src/auth_env_telemetry.rs
++++ b/login/src/auth_env_telemetry.rs
+@@ -74,6 +74,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
+diff --git a/config/src/thread_config.rs b/config/src/thread_config.rs
+--- a/config/src/thread_config.rs
++++ b/config/src/thread_config.rs
+@@ -311,6 +311,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
+diff --git a/core/tests/responses_headers.rs b/core/tests/responses_headers.rs
+--- a/core/tests/responses_headers.rs
++++ b/core/tests/responses_headers.rs
+@@ -88,6 +88,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -238,6 +240,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -369,6 +373,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/core/tests/suite/stream_no_completed.rs b/core/tests/suite/stream_no_completed.rs
+--- a/core/tests/suite/stream_no_completed.rs
++++ b/core/tests/suite/stream_no_completed.rs
+@@ -65,6 +65,8 @@
+         // exercise retry path: first attempt yields incomplete stream, so allow 1 retry
+         request_max_retries: Some(0),
+         stream_max_retries: Some(1),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(2000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/core/tests/suite/client.rs b/core/tests/suite/client.rs
+--- a/core/tests/suite/client.rs
++++ b/core/tests/suite/client.rs
+@@ -1926,6 +1926,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -3636,6 +3638,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -4488,6 +4492,8 @@
+         env_http_headers: None,
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+@@ -4579,6 +4585,8 @@
+         env_http_headers: None,
+         request_max_retries: None,
+         stream_max_retries: None,
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: None,
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/core/tests/suite/stream_error_allows_next_turn.rs b/core/tests/suite/stream_error_allows_next_turn.rs
+--- a/core/tests/suite/stream_error_allows_next_turn.rs
++++ b/core/tests/suite/stream_error_allows_next_turn.rs
+@@ -79,6 +79,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(1),
+         stream_max_retries: Some(1),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(2_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/model-provider/src/provider_tests.rs b/model-provider/src/provider_tests.rs
+--- a/model-provider/src/provider_tests.rs
++++ b/model-provider/src/provider_tests.rs
+@@ -76,6 +76,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms: None,
+         requires_openai_auth: false,
+diff --git a/core/tests/suite/client_websockets.rs b/core/tests/suite/client_websockets.rs
+--- a/core/tests/suite/client_websockets.rs
++++ b/core/tests/suite/client_websockets.rs
+@@ -2905,6 +2905,8 @@
+         env_http_headers: None,
+         request_max_retries: Some(0),
+         stream_max_retries: Some(0),
++        stream_retry_initial_delay_ms: None,
++        stream_retry_max_delay_ms: None,
+         stream_idle_timeout_ms: Some(5_000),
+         websocket_connect_timeout_ms,
+         requires_openai_auth: false,
+diff --git a/app-server/src/request_processors/thread_processor_tests.rs b/app-server/src/request_processors/thread_processor_tests.rs
+--- a/app-server/src/request_processors/thread_processor_tests.rs
++++ b/app-server/src/request_processors/thread_processor_tests.rs
+@@ -692,6 +692,8 @@
+             env_http_headers: None,
+             request_max_retries: None,
+             stream_max_retries: None,
++            stream_retry_initial_delay_ms: None,
++            stream_retry_max_delay_ms: None,
+             stream_idle_timeout_ms: None,
+             websocket_connect_timeout_ms: None,
+             requires_openai_auth: false,
