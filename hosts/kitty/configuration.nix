@@ -32,6 +32,11 @@
   hardware.bluetooth.enable = true;
   users.users.bernd.extraGroups = [ "networkmanager" ];
 
+  # Framework EC utility, e.g. for adjusting the battery charge limit.
+  environment.systemPackages = with pkgs; [
+    framework-tool
+  ];
+
   # Preserve the original host-specific compatibility baseline.
   system.stateVersion = "25.11";
 }
