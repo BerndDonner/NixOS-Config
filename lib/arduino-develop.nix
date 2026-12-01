@@ -31,7 +31,6 @@ pkgs.mkShell {
     arduino-cli             # command-line interface for sketches & board management
     avrdude                 # upload tool for AVR boards
     tioPackage              # pinned yabu76/tio fork from NixOS-Config
-    jq                      # useful for parsing Arduino CLI JSON output
   ] ++ extraPackages ++ [ (import ./devflake-update.nix { inherit pkgs; }) ];
 
   shellHook = ''
