@@ -23,6 +23,9 @@
       gimp
       lua54Packages.luarocks
       ripgrep
+      python3
+      jq
+      sqlite
       poppler-utils
       lazygit
       cargo
