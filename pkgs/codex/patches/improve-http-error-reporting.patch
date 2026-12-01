@@ -1,0 +1,223 @@
+diff --git a/protocol/src/error.rs b/protocol/src/error.rs
+--- a/protocol/src/error.rs
++++ b/protocol/src/error.rs
+@@ -850,6 +850,8 @@
+ pub struct RetryLimitReachedError {
+     pub status: StatusCode,
+     pub request_id: Option<String>,
++    /// Bounded, selected diagnostics from an otherwise unclassified HTTP 429.
++    pub provider_diagnostics: Option<String>,
+ }
+ 
+ impl std::fmt::Display for RetryLimitReachedError {
+@@ -862,7 +864,11 @@
+                 .as_ref()
+                 .map(|id| format!(", request id: {id}"))
+                 .unwrap_or_default()
+-        )
++        )?;
++        if let Some(diagnostics) = &self.provider_diagnostics {
++            write!(f, ", {diagnostics}")?;
++        }
++        Ok(())
+     }
+ }
+ 
+diff --git a/protocol/src/error_tests.rs b/protocol/src/error_tests.rs
+--- a/protocol/src/error_tests.rs
++++ b/protocol/src/error_tests.rs
+@@ -49,6 +49,7 @@
+             CodexErr::RetryLimit(RetryLimitReachedError {
+                 status: StatusCode::TOO_MANY_REQUESTS,
+                 request_id: None,
++                provider_diagnostics: None,
+             }),
+             false,
+         ),
+diff --git a/codex-api/src/api_bridge.rs b/codex-api/src/api_bridge.rs
+--- a/codex-api/src/api_bridge.rs
++++ b/codex-api/src/api_bridge.rs
+@@ -278,6 +278,10 @@
+                     CodexErr::RetryLimit(RetryLimitReachedError {
+                         status,
+                         request_id: extract_request_tracking_id(headers.as_ref()),
++                        provider_diagnostics: retry_limit_diagnostics(
++                            headers.as_ref(),
++                            provider_error,
++                        ),
+                     })
+                 } else {
+                     let response = UnexpectedResponseError {
+@@ -317,6 +321,7 @@
+             TransportError::RetryLimit => CodexErr::RetryLimit(RetryLimitReachedError {
+                 status: http::StatusCode::INTERNAL_SERVER_ERROR,
+                 request_id: None,
++                provider_diagnostics: None,
+             }),
+             TransportError::Timeout => CodexErr::RequestTimeout,
+             TransportError::Policy(denied) => CodexErr::Fatal(denied.to_string()),
+@@ -383,6 +388,89 @@
+     })
+ }
+ 
++/// Keep unclassified 429 diagnostics useful without dumping headers or entire response bodies.
++/// Provider text is untrusted: bound each field and remove terminal/bidi control characters.
++fn retry_limit_diagnostics(headers: Option<&HeaderMap>, error: Option<&Value>) -> Option<String> {
++    fn push(fields: &mut Vec<String>, label: &str, value: Option<&str>) {
++        let Some(value) = value else { return };
++        let mut bounded = String::new();
++        for ch in value.chars() {
++            let ch = if ch.is_control()
++                || matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
++            {
++                ' '
++            } else {
++                ch
++            };
++            if bounded.len() + ch.len_utf8() > 256 {
++                bounded.push_str("...");
++                break;
++            }
++            bounded.push(ch);
++        }
++        let bounded = bounded.trim();
++        if !bounded.is_empty() {
++            fields.push(format!("{label}: {bounded}"));
++        }
++    }
++
++    let mut fields = Vec::new();
++    for (header, label) in [
++        ("x-openrouter-error-origin", "error origin"),
++        ("retry-after", "retry-after"),
++        ("x-generation-id", "generation id"),
++    ] {
++        push(
++            &mut fields,
++            label,
++            extract_header(headers, header).as_deref(),
++        );
++    }
++
++    if let Some(error) = error {
++        let metadata = error.get("metadata");
++        push(
++            &mut fields,
++            "limit source",
++            metadata.and_then(|m| m.get("limit_source")).and_then(Value::as_str),
++        );
++        push(
++            &mut fields,
++            "provider",
++            metadata.and_then(|m| m.get("provider_name")).and_then(Value::as_str),
++        );
++        push(
++            &mut fields,
++            "error code",
++            error.get("code").and_then(Value::as_str),
++        );
++        push(
++            &mut fields,
++            "provider message",
++            error.get("message").and_then(Value::as_str),
++        );
++
++        // Some gateways wrap the upstream error as a string. Extract only a
++        // message from JSON, or a bounded text explanation if it is not JSON.
++        if let Some(raw) = metadata.and_then(|m| m.get("raw")).and_then(Value::as_str) {
++            match serde_json::from_str::<Value>(raw) {
++                Ok(value) => {
++                    let message = ["/error/message", "/message", "/detail"]
++                        .into_iter()
++                        .find_map(|path| value.pointer(path).and_then(Value::as_str));
++                    push(&mut fields, "upstream message", message);
++                }
++                Err(_) => push(&mut fields, "upstream message", Some(raw)),
++            }
++        }
++    }
++    if fields.is_empty() {
++        None
++    } else {
++        Some(fields.join(", "))
++    }
++}
++
+ fn extract_x_error_json_code(headers: Option<&HeaderMap>) -> Option<String> {
+     let encoded = extract_header(headers, X_ERROR_JSON_HEADER)?;
+     let decoded = base64::engine::general_purpose::STANDARD
+diff --git a/codex-api/src/api_bridge_tests.rs b/codex-api/src/api_bridge_tests.rs
+--- a/codex-api/src/api_bridge_tests.rs
++++ b/codex-api/src/api_bridge_tests.rs
+@@ -156,7 +156,7 @@
+                         http_status_code: Some(429),
+                     },
+                     Some(429),
+-                    "exceeded retry limit, last status: 429 Too Many Requests".to_string(),
++                    "exceeded retry limit, last status: 429 Too Many Requests, error code: rate_limit_exceeded, provider message: sensitive upstream detail".to_string(),
+                 ),
+             );
+         }
+@@ -164,6 +164,63 @@
+ }
+ 
+ #[test]
++fn http_429_reports_selected_provider_diagnostics() {
++    let mut headers = HeaderMap::new();
++    for (name, value) in [
++        ("x-openrouter-error-origin", "provider"),
++        ("retry-after", "1"),
++        ("x-generation-id", "gen-test"),
++        ("set-cookie", "do-not-display"),
++    ] {
++        headers.insert(name, http::HeaderValue::from_static(value));
++    }
++    let raw = serde_json::json!({"error": {"message": "Busy\u{001b}[31m\ntry later"}});
++    let body = serde_json::json!({"error": {
++        "code": 429,
++        "message": "Provider returned error",
++        "metadata": {
++            "limit_source": "upstream_provider_shared_pool",
++            "provider_name": "Particle AI",
++            "raw": raw.to_string(),
++            "private": "do-not-display"
++        }
++    }});
++    let err = map_api_error(ApiError::Transport(TransportError::Http {
++        status: http::StatusCode::TOO_MANY_REQUESTS,
++        url: None,
++        headers: Some(headers),
++        body: Some(body.to_string()),
++        retry_after: None,
++    }));
++    let message = err.to_string();
++    for expected in [
++        "error origin: provider",
++        "retry-after: 1",
++        "generation id: gen-test",
++        "limit source: upstream_provider_shared_pool",
++        "provider: Particle AI",
++        "provider message: Provider returned error",
++        "upstream message: Busy [31m try later",
++    ] {
++        assert!(message.contains(expected), "{message}");
++    }
++    assert!(!message.contains("do-not-display"));
++    assert!(!message.chars().any(char::is_control));
++    assert_eq!(err.http_status_code_value(), Some(429));
++    assert_eq!(err.retry_delay(/*retry_count*/ 1), None);
++}
++
++#[test]
++fn http_429_bounds_diagnostics_and_omits_unknown_json_fields() {
++    let error = serde_json::json!({
++        "message": "x".repeat(300),
++        "metadata": {"raw": "{\"secret\":\"do-not-display\"}"}
++    });
++    let text = retry_limit_diagnostics(None, Some(&error)).unwrap();
++    assert_eq!(text, format!("provider message: {}...", "x".repeat(256)));
++}
++
++#[test]
+ fn map_http_error_classifies_provider_codes() {
+     use CodexErrorInfo::ModelNotFound;

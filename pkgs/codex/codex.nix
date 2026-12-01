@@ -152,6 +152,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
     ./patches/deny-protected-metadata.patch
     ./patches/identity-based-model-cache.patch
     ./patches/respect-cache-on-worker-start.patch
+    ./patches/improve-http-error-reporting.patch
   ];
 
   postPatch = ''
