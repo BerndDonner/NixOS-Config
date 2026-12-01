@@ -1,5 +1,5 @@
 # Framework 16 (kitty) – host-specific configuration.
-{ kittyKernelPackages, ... }:
+{ pkgs, ... }:
 
 {
   imports = [
@@ -16,8 +16,9 @@
   # Hibernate (swap partition).
   boot.resumeDevice = "/dev/disk/by-uuid/c4072834-5654-415d-a8af-95e8e160dc5b";
 
-  # Temporary test kernel; see TODO.md in the repository root.
-  boot.kernelPackages = kittyKernelPackages;
+  # Stay on the 7.3 series until the hibernate/resume issue is resolved.
+  # See TODO.md in the repository root.
+  boot.kernelPackages = pkgs.unstable.linuxPackages_7_3;
 
   networking.hostName = "kitty";
   networking.networkmanager = {
