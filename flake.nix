@@ -20,6 +20,11 @@
     nixpkgs-unstable.url =
       "github:nixos/nixpkgs/nixpkgs-unstable";
 
+    # TEMPORARY: Remove once hibernation is reliable with the regular kernel.
+    # See TODO.md for removal criteria and cleanup steps.
+    nixpkgs-kitty-kernel.url =
+      "github:nixos/nixpkgs/nixpkgs-unstable";
+
     # -------------------------------------------------------------------------
     # Productive ConTeXt source is pinned by the main flake.lock.
     # Intentionally keep revision 5751e396 until the local Math/Glue patch
@@ -181,6 +186,11 @@
         # ---------------------------------------------------------------------
         kitty = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
+
+          specialArgs = {
+            kittyKernelPackages =
+              inputs.nixpkgs-kitty-kernel.legacyPackages.x86_64-linux.linuxPackages_testing;
+          };
 
           modules = [
             ./hosts/kitty/configuration.nix

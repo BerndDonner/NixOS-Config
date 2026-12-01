@@ -1,5 +1,5 @@
 # Framework 16 (kitty) – host-specific configuration.
-{ pkgs, ... }:
+{ kittyKernelPackages, ... }:
 
 {
   imports = [
@@ -16,7 +16,8 @@
   # Hibernate (swap partition).
   boot.resumeDevice = "/dev/disk/by-uuid/c4072834-5654-415d-a8af-95e8e160dc5b";
 
-  boot.kernelPackages = pkgs.linuxPackages_latest;
+  # Temporary test kernel; see TODO.md in the repository root.
+  boot.kernelPackages = kittyKernelPackages;
 
   networking.hostName = "kitty";
   networking.networkmanager = {
