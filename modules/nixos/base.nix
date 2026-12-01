@@ -15,6 +15,9 @@
   };
   services.gpm.enable = true;
 
+  # Firmware updates via LVFS on both interactive hosts.
+  services.fwupd.enable = true;
+
   users.users.bernd = {
     isNormalUser = true;
     extraGroups = [ "wheel" "dialout" "audio" ];
