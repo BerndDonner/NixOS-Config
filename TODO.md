@@ -56,3 +56,40 @@ kernel after future unstable updates; the 7.3 series will eventually be removed.
 - [ ] Restore `pkgs.linuxPackages_latest` in kitty once the regular kernel is suitable.
 - [ ] Verify hibernation without workarounds.
 - [ ] Remove this TODO entry once the cleanup is complete.
+
+## DevShell API: redundant `inputs` parameter in update checks
+
+- Identified: 2026-12-05 while adapting tabby-bootstrap to the shared
+  `mkPythonDevShell` API.
+- Confirmed: `lib/python-develop.nix` forwards `inputs`, `flakeLockPath`
+  and `checkInputs` to `lib/devshell-update.nix`. The latter requires
+  non-null `inputs` whenever `checkInputs` is non-empty, but never reads
+  its contents or forwards it to `lib/update-warning-hook.nix`.
+- The actual check reads the consumer's `flake.lock` and uses
+  `checkInputs` to select nodes, deriving the GitHub repository, ref
+  and pinned revision from the lock file. Thus the evaluated flake
+  input set is not needed by the current update-check implementation.
+- Consumers such as tabby-bootstrap must currently pass both
+  `inputs = { inherit nixos-config; };` and
+  `flakeLockPath = ./flake.lock;`, although only the latter supplies
+  data to the check.
+
+### Cleanup
+
+- [ ] Audit all shared DevShell constructors, other uses of `inputs`,
+  documentation, templates and downstream consumers before changing the API.
+- [ ] Remove the redundant non-null check in `lib/devshell-update.nix`
+  and stop forwarding `inputs` solely for update checks. Retain any
+  independent uses discovered in the audit.
+- [ ] Coordinate compatibility: consider accepting the obsolete argument
+  temporarily in public constructors so existing consumers do not fail
+  with an unexpected argument after updating their NixOS-Config pin.
+  Remove it once consumers have migrated.
+- [ ] Keep `flakeLockPath` required when `checkInputs` is non-empty;
+  preserve `checkInputs = [ ]` as the opt-out and existing cached,
+  non-blocking, informational behavior.
+- [ ] Verify evaluation without `inputs`, missing-lock-path validation,
+  opt-out without a lock path, and normal shell entry/update warnings.
+  Test representative downstream shells (including tabby-bootstrap's
+  ollama and tabby shells) against the updated pin.
+- [ ] Remove this TODO entry once the API and consumers are cleaned up.
