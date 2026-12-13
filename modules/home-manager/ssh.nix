@@ -50,6 +50,11 @@
         IdentitiesOnly = true;
       };
 
+      "tracy tracy.fritz.box" = {
+        # Use the IPv4 route through the home VPN, not public IPv6 addresses.
+        AddressFamily = "inet";
+      };
+
       "*" = {
         IdentityFile = "~/.ssh/bernds-desktop";
         IdentitiesOnly = true;
