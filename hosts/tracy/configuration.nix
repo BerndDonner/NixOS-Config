@@ -12,6 +12,7 @@
   ];
 
   networking.hostName = "tracy";
+  networking.interfaces.enp4s0.wakeOnLan.enable = true;
 
   environment.systemPackages = with pkgs; [
     cudatoolkit
