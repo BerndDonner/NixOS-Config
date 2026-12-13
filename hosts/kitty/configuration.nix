@@ -7,6 +7,7 @@
     ../../modules/nixos/desktop.nix
     ../../modules/nixos/initrd-ssh-unlock.nix
     ./hardware-configuration.nix
+    ./networking.nix
     ./vault.nix
   ];
 
@@ -21,13 +22,6 @@
   boot.kernelPackages = pkgs.unstable.linuxPackages_7_3;
 
   networking.hostName = "kitty";
-  networking.networkmanager = {
-    enable = true;
-    settings.keyfile.path = "/secrets/nm";
-  };
-  systemd.services.NetworkManager.unitConfig.RequiresMountsFor = [
-    "/secrets/nm"
-  ];
 
   hardware.bluetooth.enable = true;
   users.users.bernd.extraGroups = [ "networkmanager" ];

@@ -31,6 +31,9 @@
 
       # System-wide NetworkManager keyfiles must remain root-owned.
       install -d -o root -g root -m 0700 /secrets/nm
+      ${lib.optionalString config.networking.networkmanager.enable ''
+        install -d -o root -g root -m 0700 /secrets/wireguard
+      ''}
     '';
   };
 
