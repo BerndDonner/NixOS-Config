@@ -108,6 +108,13 @@
   };
 
 
+  # Use the same DHCPv4 client identifier in stage 1 and stage 2.
+  boot.initrd.systemd.network.networks."10-initrd-ethernet".dhcpV4Config.ClientIdentifier = "mac";
+  networking.dhcpcd.extraConfig = ''
+    interface enp4s0
+    clientid
+  '';
+
   # Preserve tracy's original host-specific compatibility baseline.
   system.stateVersion = "23.11";
 }
