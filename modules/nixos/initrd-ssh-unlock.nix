@@ -13,9 +13,6 @@ let
   ) config.users.users.bernd.openssh.authorizedKeys.keys;
 in
 {
-  # 26.05 uses systemd in the initrd; keep that explicit here.
-  boot.initrd.systemd.enable = true;
-
   # Common drivers for tracy's onboard Ethernet and kitty's USB-C adapters.
   # Check `lspci -k` / `lsusb -t` if a different adapter is used.
   boot.initrd.availableKernelModules = [
