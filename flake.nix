@@ -9,10 +9,10 @@
     #
     #   nixpkgs.follows = "nixos-config/nixpkgs";
     # -------------------------------------------------------------------------
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11";
 
     home-manager.url =
-      "github:nix-community/home-manager/release-26.05";
+      "github:nix-community/home-manager/release-26.11";
 
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -254,7 +254,7 @@
         # ---------------------------------------------------------------------
         # cloud
         #
-        # NixOS 26.05, CLI/server system.
+        # NixOS 26.11, CLI/server system.
         # ---------------------------------------------------------------------
         cloud = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
