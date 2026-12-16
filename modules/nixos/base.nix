@@ -20,7 +20,7 @@
 
   users.users.bernd = {
     isNormalUser = true;
-    extraGroups = [ "wheel" "dialout" "audio" ];
+    extraGroups = [ "wheel" "dialout" "audio" "nordvpn" ];
 
     openssh.authorizedKeys.keys = [
       "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDD18j4MrhelwgKsBMftVpClYd1YOzVAfyUmwo33nW/dk2pJn3qv2FHyYFj2Fn/od8lBLuKqymImCUy60Q8VjCSscnzVeNaaTY7rPUeznmzSEKTULMXBhXpu0fs4RdMP+OIm00inH3aP4M5VLqP6q0OKCWxWskR4Q1QP33kMZhEyzxfGVsxNrT8rJDEnyycVFGV0itPIeWxKFp+PV9kAFLBmiIu0ymxCoTYNItYlJRyXhrUZcyfAbBpQEkbwjZbchEuFFf5Idnan0CPQeeExZWePHT+FHHrVYsSdeijELPAl7tCzPdckrCO4Iz+g6vAn5suyJM6YngnJGjvx8iYDs2kUgdh8A6W45He4ezRa6GbvD7chH3LQ3lHJ6qyw6thoTHqUnIlKuQlAi9aplJ2b7h/QLjOLhDe6wsYSKjx7cQg/bi2WEalMw/aGVVPFvou1ZScNCAI++BOhSJy7pJWTp+yjOV9+tt1KpG2W7s6ONro5jZC+hBak28JzVI5s6KvWak= levi@lenzi"
@@ -59,8 +59,7 @@
     settings.PermitRootLogin = "no";
   };
 
-  services.nordvpn = {
-    enable = true;
-    allowedUsers = [ "bernd" ];
-  };
+  # Use the NixOS NordVPN module (CLI and GUI) rather than the old local package.
+  services.nordvpn.enable = true;
+  networking.firewall.checkReversePath = "loose";
 }

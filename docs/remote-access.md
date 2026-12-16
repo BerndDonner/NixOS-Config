@@ -105,7 +105,8 @@ Expect the managed profile in `/run`, `fritz.box` on `sauron` and DNS
 DefaultRoute=no for that interface, ordinary Internet routes on the hotspot,
 and successful LAN access. Test normal Internet DNS with the VPN both on and
 off, and test local DNS with the VPN off at home. If NordVPN is active, test
-separately with it off before investigating any coexistence issues.
+separately with it off before investigating any coexistence issues. See
+[NordVPN migration and verification](nordvpn.md) for the NixOS 26.11 module.
 
 The router currently returns two IPv4 addresses for `tracy.fritz.box`.
 Split DNS does not fix stale or duplicate DHCP/DNS records. Once the router

@@ -134,9 +134,6 @@
       pkgs = import nixpkgs {
         inherit system;
 
-        # The standalone NordVPN output uses the official binary distribution.
-        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "nordvpn";
-
         overlays = [
           overlayUnstable
           overlayCodex
@@ -169,7 +166,6 @@
 
             ./modules/nixos/bash.nix
             ./modules/nixos/starship.nix
-            ./modules/nixos/nordvpn.nix
             ./modules/nixos/virtualisation.nix
             ./modules/nixos/brother-hl2140.nix
 
@@ -206,7 +202,6 @@
             ./hosts/tracy/configuration.nix
             ./modules/nixos/bash.nix
             ./modules/nixos/starship.nix
-            ./modules/nixos/nordvpn.nix
             ./modules/nixos/virtualisation.nix
             ./modules/nixos/brother-hl2140.nix
 
@@ -300,9 +295,6 @@
         };
 
         codex = pkgs.codex;
-
-        nordvpn =
-          pkgs.callPackage ./pkgs/nordvpn/nordvpn.nix { };
 
         tio-fork = pkgs.tio-fork;
         devflake-update = import ./lib/devflake-update.nix { inherit pkgs; };
