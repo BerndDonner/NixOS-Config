@@ -93,13 +93,12 @@ let
     includeForge = cfg.steelForge;
   };
 
-  # Explicit Helix runtime tooling for workstation hosts. These packages are
-  # not needed merely to BUILD Helix/Steel. In particular clang-tools brings
-  # LLVM 18 and nixd currently brings LLVM 21 into the runtime closure.
+# Explicit Helix runtime tooling for workstation hosts.
+# clang-tools follows the default LLVM version of nixpkgs-unstable.
   developmentPackages = with pkgs.unstable; [
-    llvmPackages_18.clang-tools # C/C++
-    rust-analyzer               # Rust
-    gopls                       # Golang
+    clang-tools                # C/C++
+    rust-analyzer              # Rust
+    gopls                      # Golang
     bash-language-server       # Bash
     dockerfile-language-server # Dockerfile
     vscode-langservers-extracted # HTML/CSS/JSON
