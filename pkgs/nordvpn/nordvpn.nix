@@ -1,6 +1,6 @@
 { lib
 , autoPatchelfHook
-, buildFHSEnvChroot
+, buildFHSEnv
 , dpkg
 , fetchurl
 , stdenvNoCC
@@ -89,7 +89,7 @@ let
     '';
   };
 
-  nordVPNfhs = buildFHSEnvChroot {
+  nordVPNfhs = buildFHSEnv {
     name = "nordvpnd";
     runScript = "${nordVPNBase}/sbin/nordvpnd";
 
