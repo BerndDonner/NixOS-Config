@@ -55,14 +55,10 @@
     disko.inputs.nixpkgs.follows =
       "nixpkgs";
 
-    # Helix with Steel plugin system (PR #8675)
-    helix = {
-      url = "github:mattwparas/helix/steel-event-system";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    
-    steel.url = "github:mattwparas/steel";
-    steel.inputs.nixpkgs.follows = "nixpkgs";
+    # Mitos provides persistent cursor positions and sessions natively.
+    # Build with the same unstable package set as the workstation LSPs.
+    mitos.url = "github:mitos-editor/mitos";
+    mitos.inputs.nixpkgs.follows = "nixpkgs-unstable";
   };
 
   outputs =

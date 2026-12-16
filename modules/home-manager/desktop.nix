@@ -12,15 +12,12 @@
     ./tmux.nix
     ./konsole.nix
     ./vim.nix
-    ./helix.nix
+    ./mitos.nix
     ./zk.nix
     ./codex.nix
   ];
 
-  donner.helix = {
-    developmentTools = true;
-    steelForge = true;
-  };
+  donner.mitos.developmentTools = true;
 
   programs.home-manager.enable = true;
 }

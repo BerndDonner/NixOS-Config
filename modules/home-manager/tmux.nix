@@ -54,7 +54,7 @@
       bind C-l select-pane -R
 
       bind r source-file ~/.config/tmux/tmux.conf \; display "tmux.conf reloaded ✅"
-      bind e split-window -v -c "#{pane_current_path}" "hx"
+      bind e split-window -v -c "#{pane_current_path}" "ms"
     '';
   };
 }

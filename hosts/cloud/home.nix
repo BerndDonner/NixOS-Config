@@ -5,7 +5,7 @@
     ../../modules/home-manager/git.nix
     ../../modules/home-manager/tmux.nix
     ../../modules/home-manager/vim.nix
-    ../../modules/home-manager/helix.nix
+    ../../modules/home-manager/mitos.nix
   ];
 
   home.stateVersion = "26.05";

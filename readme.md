@@ -8,6 +8,9 @@ It contains my system configuration as well as custom Nix packages and developme
 NordVPN on kitty and tracy uses the NixOS module supplied by nixpkgs.
 See [NordVPN migration and verification](docs/nordvpn.md).
 
+The terminal editor on kitty, tracy and cloud is Mitos (`ms`). See
+[editor configuration and verification](docs/mitos.md).
+
 ## 🧩 LuaMetaTeX (ConTeXt LMTX) Package
 
 One of the highlights of this repository is the **LuaMetaTeX** package located in the  

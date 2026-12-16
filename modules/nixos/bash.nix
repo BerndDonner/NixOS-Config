@@ -12,9 +12,9 @@
 
       source ${pkgs.blesh}/share/blesh/ble.sh
 
-      export EDITOR=hx
-      export VISUAL=hx
-      export SUDO_EDITOR=hx
+      export EDITOR=ms
+      export VISUAL=ms
+      export SUDO_EDITOR=ms
 
       ble-bind -m vi_imap -f 'C-x C-e' edit-and-execute-command
       ble-bind -m vi_nmap -f 'C-x C-e' edit-and-execute-command
