@@ -70,7 +70,8 @@ stdenv.mkDerivation rec {
     mkdir -p "$out/bin" "$out/tex/texmf-linux-64/bin" "$out/tex/texmf-context"
 
     # Select the runner layout from the unpacked source, not from a fixed
-    # commit hash. Works with both the 2024 .lua and modern .lmt sources.
+    # commit hash. Retain the legacy .lua fallback for explicit source
+    # overrides; both current build variants use modern .lmt runners.
     cp build/luametatex "$out/tex/texmf-linux-64/bin/"
     runner_dir="$PWD/scripts/context/lua"
     if [ -f "$runner_dir/mtxrun.lmt" ] && [ -f "$runner_dir/context.lmt" ]; then

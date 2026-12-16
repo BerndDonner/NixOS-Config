@@ -2,60 +2,61 @@
 
 ## Versions and patch policy
 
-Exactly three engine versions are available. **`context` is our patched
-productive default**, exposed both as `packages.context` and as
-`pkgs.contextLmtx` in the public `overlays.context`. Consumer dev shells must
-select only one engine package at a time.
+One locked ConTeXt source provides two build variants. **`context` is our
+patched productive default**, exposed both as `packages.context` and as
+`pkgs.contextLmtx` in the public `overlays.context`. Consumer dev shells
+must select only one engine package at a time.
 
-| Output | Revision | Engine patch |
+| Output | Source | Engine patch |
 | --- | --- | --- |
-| `.#context` | `5751e39641a5` (25 Oct 2026) | `luametatex-math-glue-noautobreak.patch` **enabled** |
-| `.#context-2024` | `0d2ec448a05c` (1 Nov 2024) | none; historical baseline |
-| `.#context-upstream` | `445076e571b5` (29 Oct 2026) | none; updated upstream baseline |
+| `.#context` | `context-src` (`131b49991f55`, 16 Dec 2026) | `luametatex-math-glue-noautobreak.patch` **enabled** |
+| `.#context-upstream` | exactly the same `context-src` | none; on-demand comparison build |
 | `.#context-sandbox-patched` | **same derivation as `.#context`** | portable `.tar.xz` archive |
 | `.#context-docs` | **same derivation as `.#context`** | documentation archive |
 
-All other former variant and sandbox outputs have been removed, not aliased.
-The older 2026.10.25 upstream build is deliberately **not** exported.
+There are no independently pinned historical or upstream engine sources.
+The unpatched comparison build is not installed globally or in productive
+dev shells; it is available for tests only.
 
-The default has Nix package version `2026.10.25-p1`. Its `context --version`
-prints `local build: 2026.10.25-p1 (math-glue-noautobreak)` in addition to the
-original ConTeXt version `2026.10.25 20:06`. The internal
+The default has Nix package version `2026.12.16-p1`. Its `context --version`
+prints `local build: 2026.12.16-p1 (math-glue-noautobreak)` in addition to the
+original ConTeXt version `2026.12.16 13:33`. The internal
 `\contextversion` is deliberately **not** edited (ConTeXt uses it for format
 handling). The portable `context-local.sh --version` carries the same marker.
-The reference versions use their original upstream version information.
+The unpatched build has no local patch marker.
 
-The LuaMetaTeX patch corrects implicit line breaks after inline mathematics
-followed by `noautobreak` glue while preserving forced breaks. It is essential
-to our productive package; do not delete it as if it were an experiment.
-The upstream comparison build remains **unpatched**, even if upstream later
-changes or replaces its own penalty handling.
+Upstream now handles implicit breaks after inline mathematics followed by
+`noautobreak` glue. Our updated LuaMetaTeX patch preserves the priority of
+explicitly forced Math-Penalties over protected glue and ordinary glue
+penalties, in both end-inline-math paths. It preserves the existing
+`math_penalty_factor` handling. All 88 Math/Glue/Penalty cases passed against
+the patched 25 October baseline, with identical observed line layouts and
+extracted text; the units smoke document compiled successfully. The unpatched
+December engine failed six of those cases. The testsuite does not establish
+pixel identity or guarantee correctness for all documents.
 
 The derivation in `luametatex.nix` still accepts an **ordered** `enginePatches`
 list (using `--fuzz=0`), as well as optional `localVersion` and `patchLabel`
-arguments. `mkContextPackage` in the root flake accepts any revision and
-patch list. Future proposals can therefore be built independently without
-reintroducing a global patch-variant registry or accidentally combining
-incompatible patches. New patches must be tracked by Git before Nix can see
-them. The historical version automatically selects the old `.lua` runner;
-modern versions use `.lmt`. The 2024 build runs only the basic smoke document.
+arguments. The shared `mkContextPackage` builder in the root flake supplies
+the same source revision and filter/Vim module to both variants by
+construction. New patches must be tracked by Git before Nix can see them.
 
 ### Source and filter pins
 
 All sources are declared in the **root** `flake.nix` and locked in the root
 `flake.lock`:
 
-- `context-src`: productive 2026-10-25 source, currently locked at `5751e396`;
-  keep this fixed until intentionally moving the productive patch to a new
-  upstream release.
-- `context-2024-src`: fixed historical revision `0d2ec448`.
-- `context-upstream-src`: fixed comparison revision `445076e5`.
+- `context-src`: one source for both builds, currently locked at `131b4999`.
+  Its URL is intentionally not pinned to a Git commit. A general
+  `nix flake update` updates it, or use `nix flake update context-src` to update
+  only ConTeXt. Repair the patch and validate the resulting engine before
+  adopting an updated revision.
 - `filter-src`: fixed `adityam/filter` revision `ca120d8` (both `filter` and
   Vim integration).
 
-The pins are already recorded in `flake.lock`. Script-only packaging changes
-require no lock update. When deliberately adding or changing a source input,
-run `nix flake lock` and review `git diff -- flake.lock` before committing.
+Script-only packaging changes require no lock update. When adding or
+changing a source input, run `nix flake lock` and review
+`git diff -- flake.lock` before committing.
 
 The filter upstream module now uses `file.canbewritten` in `t-filter.mkxl`.
 The main ConTeXt source already handles empty `pathpart` in
@@ -74,7 +75,6 @@ these builds. This package does not install ConTeXt globally on either host.
 git add pkgs/context
 
 nix build .#context -o result-context -L
-nix build .#context-2024 -o result-context-2024 -L
 nix build .#context-upstream -o result-context-upstream -L
 ./result-context/bin/context --version
 
@@ -100,11 +100,17 @@ runners) external filter and Vim functionality. They do **not** guarantee
 correct Math/Glue/Penalty typography. That belongs to the independent
 `context-testsuite` repository. See [`tests/README.md`](tests/README.md).
 
-To investigate changes in an upstream release, change only the exact
-`context-upstream-src` URL to a new Git commit and lock that input. Updating
-`context-src` separately also requires reviewing the local engine patch and
-its version marker: do not silently move the production source to a new
-commit. Never update all flake inputs to test just ConTeXt.
+To investigate a new upstream release, update the shared `context-src`
+input. Build `.#context-upstream` first if the local patch no longer applies;
+this target has no local patch and does not activate or replace any installed
+engine. Adapt the patch, build `.#context` and compare against a known-good
+older patched binary as well as the new unpatched engine. For an isolated
+comparison against another source revision, use a temporary
+`--override-input context-src github:contextgarden/context/<commit>`
+with `--no-write-lock-file`. Update `localVersion` and the documentation when
+the new source and patch are validated. A general flake update is also a
+supported workflow; the separate ConTeXt builds and functional regression
+tests are still necessary before relying on the resulting package.
 
 ### Manual host-font regression
 
@@ -295,12 +301,12 @@ Its execution outside Nix is checked by the build-time smoke tests, but the
 actual ChatGPT Hosted runtime should also be smoke-tested after uploading.
 
 The productive `.#context` applies the Math/Glue patch, but it does not
-change ConTeXt's unit handling. Both `.#context-2024` and
-`.#context-upstream` are unpatched comparison builds.
+change ConTeXt's unit handling. `.#context-upstream` is the unpatched
+comparison build of the same source.
 
 ## Upstream LMTX 2026 runner compatibility
 
-LuaMetaTeX 2.11.10's default build has no LuaSocket. That is correct:
+The default LuaMetaTeX build has no LuaSocket. That is correct:
 `mtxrun.lmt`/`context.lmt` work without it, whereas the deprecated
 `mtxrun.lua` requires `socket.core`. The package now installs the upstream
 `.lmt` runners and engine symlinks and verifies `mtx-context.lua` lookup,

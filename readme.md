@@ -40,44 +40,39 @@ To show more detailed build information:
 nix build .#context --show-trace
 ```
 
-ConTeXt is built **exclusively through the root flake**. The productive
-`.#context` package (and `overlays.context` / `pkgs.contextLmtx`) contains our
-Math/Glue patch. Its Nix package version is `2026.10.25-p1`; the output of
-`context --version` displays that local marker without modifying ConTeXt's
-internal format version.
+ConTeXt is built **exclusively through the root flake** from a single
+`context-src` input. The productive `.#context` package (and
+`overlays.context` / `pkgs.contextLmtx`) contains our Math/Glue patch.
+Its Nix package version is `2026.12.16-p1`; `context --version` displays
+that local marker without modifying ConTeXt's internal format version.
 
-Three engine versions can be built independently:
+Two build variants use exactly the same locked source:
 
 | Output | Source | Engine patch |
 | --- | --- | --- |
-| `.#context` | `5751e396` (25 Oct 2026) | Math/Glue `noautobreak` patch; **default** |
-| `.#context-2024` | `0d2ec448` (1 Nov 2024) | none |
-| `.#context-upstream` | `445076e5` (29 Oct 2026) | none |
+| `.#context` | `context-src` (`131b4999`, 16 Dec 2026) | Forced Math-Penalty priority; **default** |
+| `.#context-upstream` | same | none; on-demand comparison build |
 
 The only portable output is `.#context-sandbox-patched`, derived from precisely
 the same package as `.#context`. The separate `.#context-docs` output provides
-reference documentation. Old Hans/trace outputs and `context-patched` aliases
-have been deleted. The parameterized LuaMetaTeX derivation still supports
-future independent engine patch stacks.
+reference documentation from that package. There are no separate historical
+engine outputs or additional ConTeXt source inputs.
 
-### 🔄 Updating ConTeXt independently of NixOS
+### 🔄 Updating ConTeXt
 
-The source pins are independent of `nixpkgs` and Home Manager:
-`context-src` is the locked productive revision; `context-2024-src` and
-`context-upstream-src` specify immutable comparison commits. The pinned
-`filter-src` input at `ca120d8` supplies filter and Vim, including the upstream
-writability fix. No local filter patch is needed. The original `texmf.zip`
-fixed-output hash stays unchanged.
-
-After applying this patch, resolve the three **new** inputs in `flake.lock`
-(they use URLs with fixed commit IDs) and commit the lock file:
+The `context-src` Git revision is locked in `flake.lock`, not fixed in its
+URL. Both variants therefore move together when running `nix flake update`
+as part of a general upgrade, or `nix flake update context-src` for a targeted
+update. The fixed `filter-src` input at `ca120d8` supplies filter and Vim,
+including the upstream writability fix. No local filter patch is needed.
+The original `texmf.zip` fixed-output hash stays unchanged.
 
 ```bash
-nix flake lock
+# Optional: update only ConTeXt instead of all flake inputs.
+nix flake update context-src
 git diff -- flake.lock
 
 nix build .#context -o result-context -L
-nix build .#context-2024 -o result-context-2024 -L
 nix build .#context-upstream -o result-context-upstream -L
 ./result-context/bin/context --version
 
@@ -90,16 +85,21 @@ pkgs/context/tests/check-system-carlito.sh ./result-context/bin/context
 ```
 
 A successful package build is **not** proof of typographic correctness.
-Use the independent `context-testsuite` for Math/Glue/Penalty regression
-cases and representative teaching PDFs before accepting a new source pin.
-Do not run `nix flake update` without a target when only a ConTeXt source
-change is intended.
+Review the local patch and update its local version marker after validating
+a new source. Use the independent `context-testsuite` for Math/Glue/Penalty
+regressions and representative teaching PDFs. Both engine outputs are
+separate build targets, so a host rebuild does not replace these checks.
+
+The 16 December local patch restores forced Math-Penalty priority against
+protected and ordinary Glue. Compared with the patched 25 October build,
+all 88 Math cases passed with identical observed line layouts and extracted
+text; the units smoke document compiled successfully.
 
 ConTeXt is used through consumer development shells rather than being
-installed globally. A consumer such as `unterrichts-texte` should now choose
-`nixos-config.packages.${system}.context` instead of the deleted
-`context-patched` output. After validating and publishing this change,
-update that consumer's own locked `nixos-config` input deliberately.
+installed globally. A consumer such as `unterrichts-texte` should choose
+`nixos-config.packages.${system}.context`. After validating and publishing
+the changed configuration, update that consumer's own locked
+`nixos-config` input.
 
 For technical details and further tests, see
 [`pkgs/context/readme.md`](./pkgs/context/readme.md).

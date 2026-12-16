@@ -21,25 +21,13 @@
       "github:nixos/nixpkgs/nixpkgs-unstable";
 
     # -------------------------------------------------------------------------
-    # Productive ConTeXt source is pinned by the main flake.lock.
-    # Intentionally keep revision 5751e396 until the local Math/Glue patch
-    # has been reviewed and retested against a newer upstream revision.
-    # Keeping this separate from texmf.zip is intentional: the Git tree
-    # does not contain the bootstrap/font texmf tree needed by ConTeXt.
+    # One ConTeXt source for both the productive and unpatched builds.
+    # The revision is locked only in flake.lock, so nix flake update can
+    # upgrade it. Review the engine patch and run the external regression
+    # suite before accepting an updated source and local version marker.
+    # The Git tree omits the independently pinned bootstrap/font texmf.zip.
     context-src = {
       url = "github:contextgarden/context";
-      flake = false;
-    };
-
-    # Two independently pinned comparison sources. These commits do not move
-    # when the productive context-src is updated.
-    context-2024-src = {
-      url = "github:contextgarden/context/0d2ec448a05c3cf7e83d79ad62eb485f48464872";
-      flake = false;
-    };
-
-    context-upstream-src = {
-      url = "github:contextgarden/context/445076e571b5d12df19bd1f0f60536563888078c";
       flake = false;
     };
 
@@ -110,24 +98,26 @@
       overlayPygameAvx2 =
         import ./overlays/pygame-avx2.nix;
 
-      # One parametrized package builder; independent revisions can choose
-      # their own patch stacks without changing the native/sandbox machinery.
+      # One source and package builder for both variants. They differ
+      # only in their local patch stack and version marker.
       # The external filter/Vim modules are fixed by a separate flake input.
       mkContextPackage = packageSet: args:
         packageSet.callPackage ./pkgs/context/luametatex.nix (
-          { moduleFilter = inputs.filter-src; } // args
+          args // {
+            contextSource = inputs.context-src;
+            contextRevision = inputs.context-src.rev or "unknown";
+            moduleFilter = inputs.filter-src;
+          }
         );
 
-      # The productive DEFAULT, including for all consumers of the exported
-      # overlay, is our patched 2026-10-25 engine (not unpatched upstream).
+      # The productive default, including all consumers of the exported
+      # overlay, is the patched engine (not the unpatched comparison build).
       overlayContext = final: prev: {
         contextLmtx = mkContextPackage final {
-          contextSource = inputs.context-src;
-          contextRevision = inputs.context-src.rev or "unknown";
           enginePatches = [
             ./pkgs/context/patches/luametatex-math-glue-noautobreak.patch
           ];
-          localVersion = "2026.10.25-p1";
+          localVersion = "2026.12.16-p1";
           patchLabel = "math-glue-noautobreak";
         };
       };
@@ -156,17 +146,9 @@
         ];
       };
 
-      # Explicitly unpatched reference builds. No .override of the patched
-      # default: their enginePatches lists are empty by construction.
-      context2024 = mkContextPackage pkgs {
-        contextSource = inputs.context-2024-src;
-        contextRevision = inputs.context-2024-src.rev or "unknown";
-        enginePatches = [ ];
-      };
-
+      # Unpatched reference of exactly the same locked source. This output
+      # is for regression tests and is not included in the productive shell.
       contextUpstream = mkContextPackage pkgs {
-        contextSource = inputs.context-upstream-src;
-        contextRevision = inputs.context-upstream-src.rev or "unknown";
         enginePatches = [ ];
       };
 
@@ -293,10 +275,9 @@
       # -----------------------------------------------------------------------
       # Packages
       #
-      # Public flake API (only three distinct ConTeXt engines):
-      #   .#context                 patched productive default, 2026.10.25-p1
-      #   .#context-2024            historical unpatched reference
-      #   .#context-upstream        unpatched 445076e5 reference
+      # Public flake API (one ConTeXt source, two build variants):
+      #   .#context                 patched productive default, 2026.12.16-p1
+      #   .#context-upstream        unpatched build of the same source
       #   .#context-sandbox-patched portable archive of the default
       #   .#context-docs            documentation archive of the default
       # -----------------------------------------------------------------------
@@ -306,7 +287,6 @@
 
         # This is *also* pkgs.contextLmtx from overlays.context.
         context = pkgs.contextLmtx;
-        context-2024 = context2024;
         context-upstream = contextUpstream;
 
         # Exactly one portable engine: the productive, patched default.

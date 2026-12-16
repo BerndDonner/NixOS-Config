@@ -10,7 +10,7 @@ and the PDF comparison tools. None of those tests is run by `nix build` or
 
 | Test | File / implementation | Trigger | Purpose |
 | --- | --- | --- | --- |
-| Basic PDF | `smoke.tex` | Building any of the three engine versions (also the patched sandbox) | Bundled fonts, `\unit`, MetaPost, output PDF |
+| Basic PDF | `smoke.tex` | Building either engine variant (also the patched sandbox) | Bundled fonts, `\unit`, MetaPost, output PDF |
 | External filter | `filter.tex` | Same builds for modern `.lmt` runners | External filter really writes its temporary output |
 | Vim highlighting | `vim.tex` | Same builds for modern `.lmt` runners | Generated `\SYN[` highlighting tokens, not only a PDF |
 | Native cache lock | `check-native-cache-lock.sh` | Building local ConTeXt packages | Concurrent starts, cache reuse, force rebuild, invalid cache directory |
@@ -18,12 +18,12 @@ and the PDF comparison tools. None of those tests is run by `nix build` or
 | **Host Carlito** | **`check-system-carlito.sh`, `system-carlito.tex`** | **Manual; never part of a Nix build** | **Find host system fonts via the ConTeXt wrapper** |
 
 `luametatex.nix` and `sandbox.nix` invoke the common `run-smoke-tests.sh`
-in isolated build working directories. The historical `.lua`-runner variant runs only
-`smoke.tex`, because the modern filter/Vim integration is not a historical
-compatibility target. Vim is a build-time tool: it is not packaged into the
-portable archive and must be on `PATH` if a document uses Vim highlighting at
-runtime. Merely producing a PDF does not prove that the filter/Vim tests
-succeeded: both inspect the generated intermediate files.
+in isolated build working directories. Both current variants use modern
+`.lmt` runners and execute all three smoke documents. Vim is a build-time
+tool: it is not packaged into the portable archive and must be on `PATH`
+if a document uses Vim highlighting at runtime. Merely producing a PDF does
+not prove that the filter/Vim tests succeeded: both inspect the generated
+intermediate files.
 
 The external filter source is pinned at `ca120d8`, which contains the
 upstream `file.canbewritten` correction in `t-filter.mkxl`. No local filter
@@ -42,9 +42,9 @@ pkgs/context/tests/check-system-carlito.sh \
   ./result-context/bin/context
 ```
 
-To test the new upstream or historical reference instead, use
-`nix build .#context-upstream` or `nix build .#context-2024` and pass the
-corresponding `result-*/bin/context` path.
+To test the unpatched variant of the same source instead, build
+`nix build .#context-upstream -o result-context-upstream` and pass
+`./result-context-upstream/bin/context`.
 
 Requirements and expectations:
 
@@ -99,8 +99,9 @@ The real portable bundle additionally runs its own PDF/filter/Vim smoke tests.
 
 The independent `context-testsuite` repository contains the migrated
 Math/Glue/Penalty tests and the PDF comparison CLI. To run it, build the two
-variants here and pass their executable paths **directly**, without
-exporters, manifests, or a dependency between the repositories:
+variants of the same locked source here and pass their executable paths
+**directly**, without exporters, manifests, or a dependency between the
+repositories:
 
 ```bash
 # In NixOS-Config:
@@ -111,9 +112,19 @@ nix build .#context -o result-context -L
 context-testsuite run \
   --baseline ../NixOS-Config/result-context-upstream/bin/context \
   --context ../NixOS-Config/result-context/bin/context \
-  --suite all \
-  --output results/lmtx-patch-validation
+  --suite default \
+  --output results/lmtx-patch-validation \
+  --zip
 ```
+
+For a source upgrade, also compare the new patched engine against the
+previous known-good patched binary; the two current variants alone only
+isolate the local patch. Before updating, keep the known-good patched
+binary rooted under a distinct result symlink (for example
+`nix build .#context -o result-context-baseline`). A historical unpatched
+reference can also be built on demand from `.#context-upstream` using
+`--override-input context-src github:contextgarden/context/<commit>`
+and `--no-write-lock-file`, with a distinct output link.
 
 Adjust the relative paths to suit where you keep the two clones. This is an
 explicit manual run; neither `NixOS-Config` nor `unterrichts-texte` imports
@@ -129,8 +140,9 @@ nix develop .#context -c python3 -m unittest discover \
 
 `test_manifests.py` checks fixed pre-refactor tree hashes (including Unicode,
 symlinks and pruning), empty trees, and both manifest/archive round trips.
-A valid `2026.10.25-p1` archive must pass; false revisions/versions, changed
-content and deleted retained files must fail. These tests use Python's
-standard library and need no ConTeXt build. The full archive verifiers need
+The synthetic historical `2026.10.25-p1` fixture must pass; false
+revisions/versions, changed content and deleted retained files must fail.
+This fixture is not tied to the currently locked ConTeXt source. These
+tests use Python's standard library and need no ConTeXt build. The full archive verifiers need
 Python with `tarfile`'s `data` extraction filter (provided by `nix develop
 .#context`) and a rebuilt native package containing `build-info.json`.
