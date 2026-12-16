@@ -1,30 +1,36 @@
 --- a/source/luametatex/source/tex/texlinebreak.c
 +++ b/source/luametatex/source/tex/texlinebreak.c
-@@ -4951,7 +4951,12 @@
+@@ -5523,7 +5523,15 @@
+                                 break;
                              case end_inline_math:
                                  {
-                                     halfword penalty = math_penalty(current);
--                                    if (node_type(node_next(current)) == glue_node) {
-+                                    halfword next = node_next(current);
-+                                    /* Protected glue suppresses only implicit breaks.
-+                                       A forced math penalty must retain priority. */
-+                                    if (next && node_type(next) == glue_node
-+                                        && (penalty <= -10000
-+                                            || ! tex_has_glue_option(next, glue_option_no_auto_break))) {
-                                         if (properties->math_penalty_factor) {
-                                             penalty = tex_xn_over_d_factor(penalty, properties->math_penalty_factor);
+-                                    if (tex_aux_next_no_auto_break(current)) {
++                                    /* Keep forced math penalties ahead of protected glue
++                                       and ordinary glue penalties. */
++                                    if (math_penalty(current) <= -infinite_penalty && tex_aux_next_is_glue(current)) {
++                                        halfword penalty = math_penalty(current);
++                                        if (properties->math_penalty_factor) {
++                                            penalty = tex_xn_over_d_factor(penalty, properties->math_penalty_factor);
++                                        }
++                                        tex_aux_try_break(properties, penalty, unhyphenated_node, first, current, callback_id, checks, pass, subpass, artificial);
++                                    } else if (tex_aux_next_no_auto_break(current)) {
+                                         if lmt_unlikely(properties->tracing_paragraphs > 1) {
+                                             tex_print_format("%<%l[linebreak: no autobreak after math, case 1]%>");
                                          }
-@@ -4972,7 +4977,12 @@
+@@ -5558,7 +5566,15 @@
+                                 break;
                              case end_inline_math:
                                  {
-                                     halfword penalty = math_penalty(current);
--                                    if (tex_aux_valid_glue_break(current)) {
-+                                    halfword next = node_next(current);
-+                                    /* Keep forced math breaks even when the following
-+                                       glue would suppress an automatic break. */
-+                                    if (tex_aux_valid_glue_break(current)
-+                                        && ! (penalty > -10000 && next && node_type(next) == glue_node
-+                                            && tex_has_glue_option(next, glue_option_no_auto_break))) {
-                                         if (properties->math_penalty_factor) {
-                                             penalty = tex_xn_over_d_factor(penalty, properties->math_penalty_factor);
-                                         }
+-                                    if (tex_aux_next_no_auto_break(current)) {
++                                    /* Keep forced math penalties ahead of protected glue
++                                       and ordinary glue penalties. */
++                                    if (math_penalty(current) <= -infinite_penalty && tex_aux_valid_glue_break(current)) {
++                                        halfword penalty = math_penalty(current);
++                                        if (properties->math_penalty_factor) {
++                                            penalty = tex_xn_over_d_factor(penalty, properties->math_penalty_factor);
++                                        }
++                                        tex_aux_try_break(properties, penalty, unhyphenated_node, first, current, callback_id, checks, pass, subpass, artificial);
++                                    } else if (tex_aux_next_no_auto_break(current)) {
+                                         /* the next glue determines the break */
+                                         if lmt_unlikely(properties->tracing_paragraphs > 1) {
+                                             tex_print_format("%<%l[linebreak: no autobreak after math, case 2]%>");
