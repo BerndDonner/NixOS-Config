@@ -4,8 +4,12 @@
   home.packages =
     (with pkgs; [
       firefox
-      google-chrome
-      discord
+      (google-chrome.override {
+        commandLineArgs = "--password-store=gnome-libsecret";
+      })
+      (discord.override {
+        commandLineArgs = "--password-store=gnome-libsecret";
+      })
       magic-wormhole
       qtcreator
       processing
@@ -52,8 +56,6 @@
       kubrick
       ksvg
       kate
-      kwallet
-      kwalletmanager
       wayland
     ]);
 }

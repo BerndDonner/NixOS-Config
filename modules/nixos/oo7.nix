@@ -38,6 +38,10 @@ in
     serviceConfig.ExecStartPre = "${vaultCheck}";
   };
 
+  # QtKeychain 0.17 supports an explicit backend override. This also
+  # applies to Plasma NetworkManager and KSSHAskPass on Plasma 6.8.
+  environment.sessionVariables.QTKEYCHAIN_BACKEND = "libsecret";
+
   # Make secret-tool available for Secret Service diagnostics.
   environment.systemPackages = [ pkgs.libsecret ];
 

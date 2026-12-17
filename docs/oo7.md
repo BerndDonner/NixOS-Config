@@ -127,3 +127,72 @@ private backup. In the event of problems:
 
 Do not remove the legacy wallet, migration stamps or backups until the
 new keyring and all important applications have been tested.
+
+## Phase 2: Direct Secret Service clients
+
+Only apply and activate the second commit after the first phase has been
+verified on the host. If kitty is upgraded first, keep tracy on the first
+migration commit until its own data migration has completed.
+
+- Git uses `libsecret` instead of `kwallet`. The already selected
+  `gitFull` includes the helper; no new Git package or flake input.
+- QtKeychain selects Libsecret via `QTKEYCHAIN_BACKEND=libsecret`.
+  Qt applications that use a bundled older QtKeychain implementation
+  may still need individual testing.
+- Chrome and Discord select `--password-store=gnome-libsecret`.
+  This selects the standard Secret Service API, not GNOME Keyring.
+
+Before activating, close Chrome and Discord completely. Back up
+irreplaceable browser profile data privately (do not export plaintext
+passwords), and be prepared to reauthenticate. Existing Chromium or Electron
+encrypted data may not decrypt if the new provider cannot locate the old
+encryption key. If existing credentials or browser data become inaccessible,
+stop and roll back just this client-switch commit; do not clear saved data
+or choose the insecure `basic` backend.
+
+Use `sudo nixos-rebuild boot --flake .#kitty` (or `.#tracy`) followed by
+a reboot after a successful build. Verify the backend again, then test:
+
+- `git config --get-all credential.helper` should show `libsecret`.
+  Test a known private HTTPS repository, e.g. with `git ls-remote`; SSH
+  remotes do not exercise the credential helper. Existing KWallet helper
+  entries have a different schema and may require a new login. Never
+  print the result of `git credential fill`.
+- `printenv QTKEYCHAIN_BACKEND` should show `libsecret`. Test known Wi-Fi
+  networks, SSH passphrases if applicable, and GUI applications.
+- Test Chrome's existing sessions and credentials and Discord's login,
+  including after a further reboot.
+- Test mounting/unmounting local volumes and ordinary Dolphin usage.
+- Test OO7 automatic login unlock again after a reboot, including the
+  imported wallet if applications use it.
+
+We remove the duplicate explicit Home Manager installations of KWallet
+and KWalletManager; the pinned upstream NixOS Plasma module still installs
+these as required system packages. Do not remove the KF6 wallet library or
+build a custom Plasma package set just to reduce the closure. GitHub
+Desktop is removed from Home Manager in the first commit; its existing
+user data is not deleted.
+
+### Check the remaining compatibility daemon
+
+After using the normal applications and after a subsequent clean login:
+
+```sh
+busctl --user --acquired list | grep -E '^org\.kde\.(kwalletd[56]|ksecretd)([[:space:]]|$)' || true
+```
+
+Only acquired names are listed: activatable service files alone do not
+prove that an application uses the legacy API. `ksecretd` should not
+own the old storage service. If `kwalletd6` is acquired, a legacy client
+may still need it. In particular, KDE Frameworks 6.32 KIO uses the old
+API for saved remote credentials even though Dolphin's normal local file
+operations do not need them. Local mounting authorization uses
+UDisks/Polkit, not KWallet.
+
+Do not globally disable or remove the compatibility daemon during this
+transition. After verifying all required workflows, test removing its
+runtime activation separately. The KWallet library can remain a
+dependency of KDE applications. Archive the old wallet data in the
+vault once rollback is no longer needed, especially tracy's old wallet
+under the home directory. Keep the original encrypted backup until the
+user has explicitly confirmed that all required credentials are usable.
