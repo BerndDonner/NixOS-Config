@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Run as the desktop user from a local TTY, after logging out of Plasma.
+# This script only copies encrypted wallet files and the wallet config.
+set -euo pipefail
+
+fail() { printf '%s\n' "$*" >&2; exit 1; }
+
+[[ $(id -u) != 0 ]] || fail "Run as bernd, without sudo."
+
+data_home=${XDG_DATA_HOME:-"$HOME/.local/share"}
+config_home=${XDG_CONFIG_HOME:-"$HOME/.config"}
+old="$data_home/kwalletd"
+keyrings="$data_home/keyrings"
+
+# Trigger the automount, then require the mounted ext4 vault.
+stat /secrets/. >/dev/null || fail "Cannot access /secrets."
+findmnt --mountpoint /secrets --types ext4 >/dev/null ||
+  fail "The encrypted vault is not mounted at /secrets."
+[[ -w /secrets ]] || fail "Cannot write to /secrets."
+
+# A preexisting directory must never be replaced blindly by Home Manager.
+if [[ -e "$keyrings" || -L "$keyrings" ]]; then
+  fail "$keyrings already exists. Inspect it before migrating; do not delete stored credentials."
+fi
+if [[ -e /secrets/keyrings || -L /secrets/keyrings ]]; then
+  [[ -d /secrets/keyrings && ! -L /secrets/keyrings ]] ||
+    fail "/secrets/keyrings is not a regular directory."
+  [[ -z $(find /secrets/keyrings -mindepth 1 -print -quit) ]] ||
+    fail "/secrets/keyrings already contains data. Inspect it before migrating."
+fi
+
+if pgrep -u "$(id -u)" -f '(^|/)(ksecretd|\.ksecretd-wrapped|kwalletd6|\.kwalletd6-wrapped)([[:space:]]|$)' >/dev/null; then
+  fail "A KWallet daemon is still running. Log out of Plasma first."
+fi
+
+umask 077
+backup=$(mktemp -d /secrets/kwallet-migration-XXXXXXXX)
+if [[ -d "$old" ]]; then
+  resolved=$(realpath -- "$old")
+  [[ "$resolved" == /secrets/kwallet || "$resolved" == "$data_home/kwalletd" ]] ||
+    fail "Unexpected KWallet storage location: $resolved"
+  mkdir -m 700 "$backup/kwalletd"
+  cp -a -- "$old/." "$backup/kwalletd/"
+elif [[ -e "$old" || -L "$old" ]]; then
+  fail "Old KWallet directory is not accessible."
+else
+  printf '%s\n' "No legacy KWallet directory found."
+fi
+if [[ -f "$config_home/kwalletrc" ]]; then
+  cp -Lp -- "$config_home/kwalletrc" "$backup/kwalletrc"
+  chmod 600 "$backup/kwalletrc"
+fi
+printf 'Wallet backup: %s\n' "$backup"

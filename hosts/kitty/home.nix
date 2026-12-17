@@ -3,7 +3,7 @@
 {
   imports = [ ../../modules/home-manager/desktop.nix ];
 
-  # Wallet files are stored in kitty's LUKS vault.
+  # Retain the legacy KWallet link during migration and rollback.
   home.file.".local/share/kwalletd".source =
     config.lib.file.mkOutOfStoreSymlink "/secrets/kwallet";
 

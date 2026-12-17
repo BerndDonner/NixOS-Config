@@ -1,0 +1,129 @@
+# OO7 credential storage
+
+Both kitty and tracy use the official NixOS OO7 module from stable
+nixpkgs (OO7 0.7.1 at the current pin). The Secret Service provider is
+`oo7-daemon`; the login PAM stack unlocks its session keyring. The
+Plasma Secret portal uses `oo7-portal`. The rest of the KDE portal
+selection is unchanged.
+
+The writable XDG data directory `~/.local/share/keyrings` is a Home
+Manager out-of-store symlink to `/secrets/keyrings` on each machine's own
+LUKS vault. The vault service creates it with mode 0700, and a user service
+pre-start check refuses to start OO7 outside the mounted vault. Neither
+the keyring files nor their contents belong in Git or the Nix store.
+The two machines do not share or synchronize their keyrings.
+
+## Phase 1: Backup and migrate, on each desktop host separately
+
+OO7 0.7.1 includes a native KWallet importer (the default
+`kwallet_migration` Cargo feature, enabled by the pinned Nixpkgs build).
+It discovers `$XDG_DATA_HOME/kwalletd/*.kwl`, parses the encrypted files
+using the supplied password and creates native keyrings. It writes a
+`.kwl.migrated` stamp beside a successfully imported file. The source
+wallet itself is retained. KDE's own third-party migrator is deliberately
+disabled to avoid importing the same data twice.
+
+See [OO7 migration code](https://github.com/linux-credentials/oo7/blob/0.7.1/server/src/migration.rs).
+A migration stamp is not proof that every item was imported successfully:
+the importer can skip unsupported entries. Reauthentication may be
+necessary, especially for clients that use a different Secret Service
+schema or a different collection. The 0.7.1 native parser converts the
+entries from the .kwl file; it does not import KWallet's separate
+`*_attributes.json` metadata as such. Therefore keep all those files
+in the backup as well.
+
+Before activating the first migration generation:
+
+1. Finish any work in Chrome, Discord and other applications that store
+   credentials. Disable session restoration/autostart of those
+   applications for the first login to OO7. Log out of Plasma.
+2. Log in using a local virtual console (Ctrl+Alt+F3), as bernd. Run:
+
+   ```sh
+   cd ~/GitHub/NixOS-Config
+   ./scripts/backup-wallet-for-oo7
+   ```
+
+   The script checks the vault, refuses an existing OO7 keyring directory
+   or running KWallet daemon, and copies the original wallet directory and
+   kwalletrc to a private, timestamp-independent backup directory inside
+   `/secrets`. Keep the printed path for rollback. On kitty the original
+   wallet remains in `/secrets/kwallet`; on tracy it remains under the
+   user's XDG data directory. If a keyring directory already exists, stop
+   and inspect it instead of deleting it or allowing an automatic overwrite.
+3. Build the first migration generation, without switching the running
+   session:
+
+   ```sh
+   sudo nixos-rebuild boot --flake .#kitty # or .#tracy
+   sudo reboot
+   ```
+
+4. Log in with your password (not autologin, fingerprint or another
+   passwordless authentication method). Use the existing wallet password
+   if prompted by OO7. If it differs from your account password, automatic
+   unlock of the imported wallet may require another prompt.
+
+### Verify first migration
+
+Run in a graphical terminal:
+
+```sh
+readlink -f ~/.local/share/keyrings
+systemctl --user status oo7-daemon.service --no-pager
+busctl --user status org.freedesktop.secrets
+busctl --user get-property org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service Collections
+busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service ReadAlias s default
+journalctl --user -b -u oo7-daemon.service --no-pager
+```
+
+The link must resolve to `/secrets/keyrings` and OO7 must own
+`org.freedesktop.secrets`. Look for successful imports in the journal and
+check for warnings about skipped items. Do not share the full journal
+without reviewing it for identifying wallet entry labels.
+
+The native importer may expose a separate collection named `Kdewallet`
+alongside the new default `Login` collection. Both are in OO7; this is not
+a second provider. Use the actual paths from the Collections/ReadAlias
+commands above to check each persistent collection's `Locked` property:
+
+```sh
+busctl --user get-property org.freedesktop.secrets COLLECTION_PATH org.freedesktop.Secret.Collection Locked
+```
+
+An unlocked collection reports `b false`. Verify that the imported
+collection contains the expected entries (the `Items` property returns
+object paths, not secret values). If the imported collection remains
+locked or the migration is incomplete, stop here; do not proceed blindly.
+The old KWallet manager can still be used with the compatibility daemon,
+or a Secret Service GUI such as Seahorse may be used for diagnostics.
+Do not export plaintext passwords.
+
+Repeat on tracy before switching all clients to the next phase. During
+the transition, KWallet's API bridge is available but its old storage
+daemon is disabled. Clients using the bridge may search in the default
+collection instead of the imported one; no guarantee is made that their
+old logins will be found automatically.
+
+## Rollback
+
+A NixOS generation rollback does not roll back either wallet data or
+mutable KDE configuration. Keep previous boot generations and the
+private backup. In the event of problems:
+
+- Stop credential-using applications and log out of the graphical
+  session. Work from a local TTY.
+- Boot the last pre-OO7 generation. Before logging back into Plasma,
+  restore the saved `kwalletrc` from the vault backup, or restore the
+  old KSecretD setting with `kwriteconfig6 --file kwalletrc --group KSecretD --key Enabled true`.
+  If no config existed before the change, remove only the two settings
+  introduced by this migration (not unrelated wallet settings).
+- Keep both encrypted databases and the original wallet files. If
+  restoring old data is actually necessary, restore the backed-up copy
+  while wallet services are stopped; do not blindly overwrite newer data.
+- The pre-OO7 generation no longer manages the OO7 keyring link, but the
+  actual keyring files remain in `/secrets/keyrings`. New credentials
+  saved in OO7 after migration will not appear in the old wallet.
+
+Do not remove the legacy wallet, migration stamps or backups until the
+new keyring and all important applications have been tested.

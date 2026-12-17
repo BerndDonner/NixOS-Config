@@ -2,6 +2,8 @@
 { pkgs, ... }:
 
 {
+  imports = [ ./oo7.nix ];
+
   hardware.graphics.enable = true;
   services.xserver = {
     enable = true;

@@ -46,11 +46,9 @@ from stable nixpkgs replaces SDDM on both desktop hosts. We remove the
 SDDM-specific PAM setting and the SDDM settings module. The existing
 Plasma Wayland session and keyboard layout remain unchanged.
 
-The Plasma Login Manager's PAM service uses the common `login` stack.
-The Plasma module already enables KWallet in that stack, so the existing
-KWallet backend and its password-based automatic unlocking are retained
-for now. OO7 is a separate, future migration; the KWallet storage links,
-Git credential helper, LUKS vault and other secrets are unchanged.
+The Plasma Login Manager uses the common `login` PAM stack.
+OO7 now replaces the previous KWallet backend and PAM integration;
+see [OO7 migration and verification](oo7.md) before upgrading either host.
 
 Build locally before restarting the graphical session; prefer installing
 the next boot generation and rebooting over replacing a running display
@@ -69,11 +67,9 @@ systemctl status plasmalogin.service --no-pager
 busctl --user status org.freedesktop.secrets
 ```
 
-KWallet's `ksecretd` should still own the Secret Service name. Check
-automatic wallet unlocking and a normal authenticated operation; a
-running service alone does not establish that the collection is unlocked.
-On kitty, verify that `readlink -f ~/.local/share/kwalletd` still reports
-`/secrets/kwallet`.
+After the OO7 migration, `oo7-daemon` should own the Secret Service
+name. Check automatic keyring unlocking and an authenticated operation as
+described in the [OO7 guide](oo7.md).
 
 If the graphical login fails, use a local virtual console (Ctrl+Alt+F3)
 or boot the previous generation using systemd-boot. Do not remove prior

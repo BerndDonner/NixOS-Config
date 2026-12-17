@@ -25,7 +25,7 @@
       install -d -o bernd -g users -m 0700 /secrets
 
       for dir in \
-        git kwallet rclone sops sops/age ssh ssh/keys; do
+        git kwallet keyrings rclone sops sops/age ssh ssh/keys; do
         install -d -o bernd -g users -m 0700 "/secrets/$dir"
       done
 

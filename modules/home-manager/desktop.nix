@@ -9,6 +9,7 @@
     ./vault-links.nix
     ./git.nix
     ./git-desktop.nix
+    ./oo7.nix
     ./tmux.nix
     ./kwi.nix
     ./vim.nix

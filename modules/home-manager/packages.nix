@@ -7,7 +7,6 @@
       google-chrome
       discord
       magic-wormhole
-      github-desktop
       qtcreator
       processing
       stm32cubemx

@@ -43,8 +43,8 @@ let
 
   # Preserve dev-shell PATH and build variables, but do not pass common
   # credentials or login-shell initialization to agent commands.
-  # The rclone and (on kitty) KWallet directories are symlinks into
-  # /secrets. Deny their real target via /secrets, not the symlink paths:
+  # The rclone and OO7 keyring directories (and kitty's legacy KWallet)
+  # are symlinks into /secrets. Deny their real target via /secrets, not the symlink paths:
   # bubblewrap refuses to mount a deny mask on a symlink destination.
   protectedPaths = [
     "/secrets"

@@ -13,6 +13,7 @@ The terminal editor on kitty, tracy and cloud is Mitos (`ms`). See
 
 See [desktop configuration and verification](docs/desktop.md) for the
 terminal emulator and Plasma Login Manager on kitty and tracy.
+See [OO7 migration and verification](docs/oo7.md) for credential storage.
 
 ## 🧩 LuaMetaTeX (ConTeXt LMTX) Package
 
