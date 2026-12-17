@@ -10,7 +10,7 @@
     ./git.nix
     ./git-desktop.nix
     ./tmux.nix
-    ./konsole.nix
+    ./kwi.nix
     ./vim.nix
     ./mitos.nix
     ./zk.nix

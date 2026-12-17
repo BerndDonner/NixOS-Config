@@ -13,6 +13,11 @@
     wayland.enable = true;
   };
   services.desktopManager.plasma6.enable = true;
+
+  # Use the terminal from our existing unstable pin instead of Plasma's
+  # default Konsole installation.
+  environment.plasma6.excludePackages = [ pkgs.kdePackages.konsole ];
+  environment.systemPackages = [ pkgs.unstable.kwi ];
   security.pam.services.sddm.kwallet.enable = true;
 
   services.pulseaudio.enable = false;

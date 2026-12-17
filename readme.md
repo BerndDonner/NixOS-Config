@@ -11,6 +11,9 @@ See [NordVPN migration and verification](docs/nordvpn.md).
 The terminal editor on kitty, tracy and cloud is Mitos (`ms`). See
 [editor configuration and verification](docs/mitos.md).
 
+See [desktop configuration and verification](docs/desktop.md) for the
+terminal emulator on kitty and tracy.
+
 ## 🧩 LuaMetaTeX (ConTeXt LMTX) Package
 
 One of the highlights of this repository is the **LuaMetaTeX** package located in the  
