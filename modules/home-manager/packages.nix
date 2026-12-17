@@ -44,7 +44,6 @@
       age
       sops
       krita
-      xinput_calibrator
     ])
     ++ (with pkgs.kdePackages; [
       akonadi

@@ -6,7 +6,10 @@
 
   hardware.graphics.enable = true;
   services.xserver = {
-    enable = true;
+    # Plasma uses native Wayland. Its module still enables XWayland for
+    # legacy applications; the standalone Xorg server is not needed.
+    enable = false;
+    # Shared XKB configuration is still used by Plasma and the console.
     xkb.layout = "eu";
   };
 

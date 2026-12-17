@@ -42,7 +42,6 @@ in
       "media.ffmpeg.vaapi.enabled" = true;
       "media.rdd-ffmpeg.enabled" = true;
       "media.av1.enabled" = cfg.firefox.av1Support;
-      "gfx.x11-egl.force-enabled" = true;
       "widget.dmabuf.force-enabled" = true;
     };
   };

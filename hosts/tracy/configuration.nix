@@ -20,25 +20,24 @@
     nvidia-vaapi-driver
   ];
 
-  services.xserver.inputClassSections = [ ''
-    Identifier "XP-Pen 24 Pro Tablet"
-    MatchIsTablet "on"
-    Driver "libinput"
-    MatchUSBID "28bd:092d"
-    MatchDevicePath "/dev/input/event*"
-    Option "TransformationMatrix" "0.57148 0 0 0 1 0 0 0 1"
-  '' ];
-
   # Enable OpenGL
   hardware.graphics.enable = true;
 
-  # Load nvidia driver for Xorg and Wayland
-  services.xserver.videoDrivers = ["nvidia"];
+  # Despite its name, this option activates the NixOS NVIDIA driver
+  # integration for Wayland and CUDA as well as X11 clients.
+  services.xserver.videoDrivers = [ "nvidia" ];
 
-  # all this crap does not help with suspend!
+  # NVIDIA module loading and existing hardware parameters.
   boot = {
+    # The pinned NVIDIA module adds these only when services.xserver.enable
+    # is true. Preserve the existing module loading for the Wayland desktop.
+    kernelModules = [
+      "nvidia"
+      "nvidia_modeset"
+      "nvidia_drm"
+    ];
     kernelParams = [ "nvidia_drm.fbdev=1" ];
-    
+
     extraModprobeConfig =
       "options nvidia "
       + lib.concatStringsSep " " [
@@ -57,17 +56,9 @@
   environment.variables = {
     # Required to run the correct GBM backend for nvidia GPUs on wayland
     GBM_BACKEND = "nvidia-drm";
-    # Apparently, without this nouveau may attempt to be used instead
-    # (despite it being blacklisted)
-    __GLX_VENDOR_LIBRARY_NAME = "nvidia";
-    # Hardware cursors are currently broken on nvidia
-    WLR_NO_HARDWARE_CURSORS = "1";
   };
 
   hardware.nvidia = {
-    # does not help with suspend!
-    #forceFullCompositionPipeline = true;
-
     # Modesetting is required.
     modesetting.enable = true;
 

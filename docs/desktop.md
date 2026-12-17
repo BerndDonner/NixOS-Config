@@ -2,6 +2,59 @@
 
 Shared by kitty and tracy. Cloud remains a headless system.
 
+## Wayland desktop without the standalone Xorg server
+
+Both desktop hosts use Plasma Wayland and Plasma Login Manager. The
+standalone Xorg server and its default utilities are disabled via
+`services.xserver.enable = false`. Plasma continues to enable XWayland
+for applications which still need the X11 protocol (for example, some
+Java development tools). This does not attempt to remove every X11
+library or to change the editor and development-shell packages.
+
+The legacy Xorg XP-Pen input class and `xinput_calibrator` are removed:
+tracy's tablet already works under KWin Wayland, which does not use
+that Xorg transformation matrix. Configure tablet mapping in Plasma
+System Settings if needed. The X11-specific Firefox EGL and GLX vendor
+overrides and the unrelated wlroots cursor workaround are also removed.
+
+`services.xserver.xkb.layout = "eu"` remains the shared keyboard layout
+for Plasma and the console. On tracy, `services.xserver.videoDrivers =
+[ "nvidia" ]` must also remain: the NixOS NVIDIA module uses it to enable
+the driver even under Wayland. The pinned module would otherwise stop
+adding `nvidia`, `nvidia_modeset` and `nvidia_drm` to `boot.kernelModules`
+when Xorg is disabled, so tracy now lists them explicitly. The existing
+GBM, DRM modesetting, CUDA and native VA-API configuration is retained.
+Font directories with the historical `X11/fonts` name are left intact
+for ConTeXt and other font consumers.
+
+Test kitty first, then tracy. Before activating tracy, verify the
+resolved configuration (the module list should include all three
+NVIDIA modules):
+
+```sh
+nix eval --json .#nixosConfigurations.tracy.config.hardware.nvidia.enabled
+nix eval --json .#nixosConfigurations.tracy.config.boot.kernelModules
+nix eval --json .#nixosConfigurations.tracy.config.programs.xwayland.enable
+```
+
+Build the boot generation locally (`sudo nixos-rebuild boot --flake
+.#kitty` or `.#tracy`) and reboot only after a successful build. After
+login, verify:
+
+```sh
+loginctl show-session "$XDG_SESSION_ID" -p Type
+pgrep -a -x Xorg || true
+pgrep -a -x Xwayland || true
+```
+
+Expect `Type=wayland` and no standalone Xorg process. XWayland may run
+for compatibility. Test the keyboard layout, ordinary applications,
+OO7 unlock and any XWayland-dependent development tools. On tracy,
+also check `nvidia-smi`, `lsmod | grep '^nvidia'`, CUDA, accelerated video
+playback and the XP-Pen's mapping and pressure in Xournal++ or Krita.
+Keep the previous boot generation until these checks succeed; if
+the graphical session fails, boot it from systemd-boot.
+
 ## Kwi terminal
 
 Kwi is installed from our existing `nixpkgs-unstable` input, with no
