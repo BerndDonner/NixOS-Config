@@ -16,5 +16,8 @@ in
   home.activation.configureOO7 = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     run ${kwriteconfig} --file ${kwalletrc} --group KSecretD --key Enabled false
     run ${kwriteconfig} --file ${kwalletrc} --group Migration --key MigrateTo3rdParty false
+    # Disable the legacy KWallet API bridge and its client-library activation.
+    # The KF6 library and daemon package remain available as KDE dependencies.
+    run ${kwriteconfig} --file ${kwalletrc} --group Wallet --key Enabled false
   '';
 }
