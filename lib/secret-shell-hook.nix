@@ -19,7 +19,8 @@ let
 
   loadSecretSet = name:
     let
-      secretFile = "${toString secretDir}/${name}.sops.env";
+      # Keep the encrypted file in the dev shell dependency closure.
+      secretFile = "${secretDir + "/${name}.sops.env"}";
     in
     ''
       _secret_name=${lib.escapeShellArg name}
