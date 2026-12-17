@@ -49,7 +49,6 @@
       pulseaudio-qt
       plasma-thunderbolt
       plasma-browser-integration
-      sddm-kcm
       kdeconnect-kde
       kubrick
       ksvg
