@@ -5,6 +5,9 @@ It contains my system configuration as well as custom Nix packages and developme
 
 ---
 
+All hosts share the NixOS and Home Manager base profiles; workstation and
+server roles remain separate. See [host profiles](docs/host-profiles.md).
+
 NordVPN on kitty and tracy uses the NixOS module supplied by nixpkgs.
 See [NordVPN migration and verification](docs/nordvpn.md).
 

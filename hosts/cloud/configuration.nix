@@ -2,6 +2,8 @@
 
 {
   imports = [
+    ../../modules/nixos/server.nix
+    ../../modules/nixos/forgejo.nix
     ./hardware-configuration.nix
   ];
 
@@ -9,16 +11,6 @@
   networking.useDHCP = true;
 
   boot.loader.grub.enable = true;
-
-  services.openssh = {
-    enable = true;
-
-    settings = {
-      PasswordAuthentication = false;
-      KbdInteractiveAuthentication = false;
-      PermitRootLogin = "no";
-    };
-  };
 
   users.users.bleau = {
     isNormalUser = true;
@@ -30,11 +22,6 @@
   };
 
   security.sudo.wheelNeedsPassword = false;
-
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
 
   nix.settings.trusted-users = [
     "bleau"

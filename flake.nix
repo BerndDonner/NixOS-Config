@@ -160,11 +160,6 @@
           modules = [
             ./hosts/kitty/configuration.nix
 
-            ./modules/nixos/bash.nix
-            ./modules/nixos/starship.nix
-            ./modules/nixos/virtualisation.nix
-            ./modules/nixos/brother-hl2140.nix
-
             home-manager.nixosModules.home-manager
 
             {
@@ -196,11 +191,6 @@
 
           modules = [
             ./hosts/tracy/configuration.nix
-            ./modules/nixos/bash.nix
-            ./modules/nixos/starship.nix
-            ./modules/nixos/virtualisation.nix
-            ./modules/nixos/brother-hl2140.nix
-
             home-manager.nixosModules.home-manager
 
             {
@@ -237,10 +227,6 @@
 
             disko.nixosModules.disko
             ./hosts/cloud/disko.nix
-
-            ./modules/nixos/bash.nix
-            ./modules/nixos/starship.nix
-            ./modules/nixos/forgejo.nix
 
             home-manager.nixosModules.home-manager
 

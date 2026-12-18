@@ -1,0 +1,33 @@
+# Shared host profiles
+
+All three hosts use the same locked stable Nixpkgs and Home Manager inputs
+(NixOS 26.11), and the same unstable input for selected packages. Their
+`system.stateVersion` and `home.stateVersion` remain host-specific.
+
+## NixOS
+
+- `modules/nixos/base.nix`: shared Nix settings, interactive Bash/ble.sh,
+  Starship, and the OpenSSH server with root login disabled.
+- `modules/nixos/workstation.nix`: base plus Plasma/Wayland, OO7,
+  systemd-boot, Europe/Berlin local time, console and firmware tools,
+  virtualization, printer support, NordVPN and the local `bernd` user.
+  Kitty and tracy continue to import their own hardware, networking and
+  encrypted vault settings.
+- `modules/nixos/server.nix`: base plus UTC and SSH public-key-only access.
+  Cloud imports its own Forgejo stack, GRUB, DHCP, storage, `bleau` user
+  and administrative access policy. No desktop, local VPN, or workstation
+  vault setup is imported.
+
+## Home Manager
+
+- `modules/home-manager/base.nix`: shared Git, Mitos, tmux and Vim.
+- `modules/home-manager/desktop.nix`: base plus graphical packages,
+  workstation language tools, SSH client settings, vault links, Secret
+  Service credentials and the personal Codex configuration.
+- Cloud imports the base without desktop credentials or personal SSH keys.
+  Its existing administration endpoint is `ssh bleau@ssh.the-darkroom.org`.
+
+Role imports preserve the distinct user names, authorized keys, hostnames,
+bootloaders, data storage, service settings and secrets. Changes in a shared
+module reach each host on its next rebuild; they do not remotely change a
+running system automatically.

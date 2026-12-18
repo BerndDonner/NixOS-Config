@@ -3,8 +3,7 @@
 
 {
   imports = [
-    ../../modules/nixos/base.nix
-    ../../modules/nixos/desktop.nix
+    ../../modules/nixos/workstation.nix
     ../../modules/nixos/initrd-ssh-unlock.nix
     ./hardware-configuration.nix
     ./nvidia/vaapi.nix

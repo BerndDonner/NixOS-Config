@@ -1,7 +1,7 @@
 # NordVPN on NixOS 26.11
 
 Kitty and tracy use `services.nordvpn.enable` from NixOS, configured in
-`modules/nixos/base.nix`. The client and GUI come from stable nixpkgs
+`modules/nixos/workstation.nix`. The client and GUI come from stable nixpkgs
 (`pkgs.nordvpn`); version 6.0.2 at the time of this migration is built from
 the public GPL-licensed Linux client source instead of repackaging the
 vendor's proprietary Debian binaries. Future versions follow the stable

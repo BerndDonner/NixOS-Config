@@ -1,12 +1,7 @@
 { pkgs, ... }:
 
 {
-  imports = [
-    ../../modules/home-manager/git.nix
-    ../../modules/home-manager/tmux.nix
-    ../../modules/home-manager/vim.nix
-    ../../modules/home-manager/mitos.nix
-  ];
+  imports = [ ../../modules/home-manager/base.nix ];
 
   home.stateVersion = "26.05";
 
@@ -17,6 +12,4 @@
     bottom
     rclone
   ];
-
-  programs.home-manager.enable = true;
 }
