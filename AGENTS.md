@@ -49,5 +49,17 @@
   sops-nix input without updating unrelated inputs. Retain the previous boot
   generation and VPS console access during activation. Verify Forgejo HTTP/SSH,
   LFS and successful upload plus workstation readback before removing old state.
+- Deploy cloud from the NixOS-Config checkout on kitty or tracy (not on cloud;
+  the VPS has no checkout). From the repository root run:
+  `nixos-rebuild switch --flake .#cloud --target-host bleau@ssh.the-darkroom.org --sudo`.
+  This builds locally, transfers the system closure and activates it remotely.
+  For a kernel update, reboot separately. Do not update the flake lock as part
+  of routine deployment. Previous boot generations roll back declarative
+  software/configuration, not mutable database or repository state.
+- On 2026-12-18 the new production backup passed prepare, retry after a failed
+  upload, cryptcheck, read-only download with both SHA256 digests verified on
+  kitty, and a repeated run with no changed refs. This does not constitute a
+  full restore test. Verify actual B2 file-version retention and the Forgejo
+  custom secrets in the archive when validating a new backup setup.
 - AIDE, Falco, comprehensive detection/alerting and a standalone restore repo
   are deliberately deferred. Avoid unnecessary abstractions and new services.

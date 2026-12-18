@@ -1,6 +1,6 @@
 # Secrets
 
-Dieses Verzeichnis enthält die verschlüsselten Secrets für Entwicklungsumgebungen.
+Dieses Verzeichnis enthält die verschlüsselten Secrets für Entwicklungsumgebungen und Serverdienste.
 
 Die Dateien werden zusammen mit der öffentlichen `NixOS-Config` versioniert. Die eigentlichen Secret-Werte sind mit **SOPS + age** verschlüsselt.
 
@@ -18,7 +18,9 @@ nix develop
 
 werden die benötigten Secrets automatisch aus genau der `NixOS-Config`-Revision geladen, die das Projekt in seinem `flake.lock` gepinnt hat.
 
-Die entschlüsselten Werte existieren nur als Umgebungsvariablen der DevShell und ihrer Kindprozesse. Klartext-Secrets werden nicht in den Nix-Store geschrieben.
+Bei DevShells existieren die entschlüsselten Werte nur als Umgebungsvariablen der Shell und ihrer Kindprozesse. Auf cloud entschlüsselt sops-nix ausschließlich die benötigten Service-Secrets in root-geschützte Dateien unter /run/secrets; der Upload-Dienst erhält sie über systemd-Credentials. Klartext-Secrets werden nicht in den Nix-Store geschrieben.
+
+Für die Backup-Verwaltung auf kitty und tracy: `nix develop .#darkroom-backup`. Die Shell zeigt die verfügbaren Schritte an. Details zur Server-Architektur und Fehlerbehebung stehen in [AGENTS.md](../AGENTS.md).
 
 ---
 
