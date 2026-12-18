@@ -5,6 +5,7 @@
     ../../modules/nixos/server.nix
     ../../modules/nixos/forgejo.nix
     ./hardware-configuration.nix
+    ./secrets.nix
   ];
 
   networking.hostName = "cloud";

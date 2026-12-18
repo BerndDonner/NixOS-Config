@@ -16,6 +16,9 @@
 
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
+    sops-nix.url = "github:Mic92/sops-nix";
+    sops-nix.inputs.nixpkgs.follows = "nixpkgs";
+
     # Packages deliberately taken from unstable.
     nixpkgs-unstable.url =
       "github:nixos/nixpkgs/nixpkgs-unstable";
@@ -224,6 +227,7 @@
 
           modules = [
             ./hosts/cloud/configuration.nix
+            inputs.sops-nix.nixosModules.sops
 
             disko.nixosModules.disko
             ./hosts/cloud/disko.nix
