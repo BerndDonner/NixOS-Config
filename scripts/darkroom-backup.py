@@ -134,6 +134,44 @@ def prepare(root, repos, state, config_file, db_name, db_user, socket):
     print(f"Prepared and validated {generation}")
 
 
+def read_secret_set(path, expected):
+    """Read the generated, unquoted KEY=value format without executing it."""
+    values = {}
+    for line in path.read_text().splitlines():
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        if (not sep or key not in expected or key in values
+                or not re.fullmatch(r"[A-Za-z0-9_+/=-]+", value)):
+            raise RuntimeError(f"Invalid credential format in {path.name}")
+        values[key] = value
+    if values.keys() != set(expected):
+        raise RuntimeError(f"Missing credentials in {path.name}")
+    return values
+
+
+def rclone_environment(directory):
+    upload = read_secret_set(directory / "upload.env", ("B2_ACCOUNT", "B2_KEY"))
+    crypt = read_secret_set(directory / "crypt.env", ("CRYPT_PASSWORD", "CRYPT_PASSWORD2"))
+    # Same env-only rclone configuration as the workstation dev shell, with
+    # the upload key instead of the read-only one. No shell eval, no config
+    # file, and no secret values in command arguments or log output.
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith("RCLONE_")}
+    env.update({
+        "RCLONE_CONFIG_DARKROOM_RAW_TYPE": "b2",
+        "RCLONE_CONFIG_DARKROOM_RAW_ACCOUNT": upload["B2_ACCOUNT"],
+        "RCLONE_CONFIG_DARKROOM_RAW_KEY": upload["B2_KEY"],
+        "RCLONE_CONFIG_DARKROOM_TYPE": "crypt",
+        "RCLONE_CONFIG_DARKROOM_REMOTE": "darkroom_raw:bleau-backup-v2",
+        "RCLONE_CONFIG_DARKROOM_FILENAME_ENCRYPTION": "standard",
+        "RCLONE_CONFIG_DARKROOM_DIRECTORY_NAME_ENCRYPTION": "true",
+        "RCLONE_CONFIG_DARKROOM_PASSWORD": crypt["CRYPT_PASSWORD"],
+        "RCLONE_CONFIG_DARKROOM_PASSWORD2": crypt["CRYPT_PASSWORD2"],
+    })
+    return env
+
+
 def upload(root):
     pending, last = root / "pending", root / "last"
     if not pending.exists() and not pending.is_symlink():
@@ -143,10 +181,10 @@ def upload(root):
     for name in FILES:
         if sha256(pending / name) != manifest["sha256"][name]:
             raise RuntimeError("Pending backup checksum mismatch")
-    config = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "rclone.conf"
+    env = rclone_environment(Path(os.environ["CREDENTIALS_DIRECTORY"]))
     remote = "darkroom:" + manifest["generation"]
     def rclone(*args, **kwargs):
-        return run("rclone", "--config", str(config), *args, **kwargs)
+        return run("rclone", "--config", "/dev/null", *args, env=env, **kwargs)
 
     # Immutable names; the upload credential cannot delete B2 versions.
     # cryptcheck validates the encrypted checksums before publishing the

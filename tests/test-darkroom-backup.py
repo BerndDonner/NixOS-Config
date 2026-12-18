@@ -34,6 +34,24 @@ class BackupTest(unittest.TestCase):
             subprocess.run(["git", "--git-dir", str(repo), "symbolic-ref", "HEAD", "refs/heads/changed"], check=True)
             self.assertNotEqual(empty, b.refs_digest(root))
 
+    def test_credentials(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "upload.env").write_text("B2_ACCOUNT=test-id\nB2_KEY=abc+def/=\n")
+            (root / "crypt.env").write_text("CRYPT_PASSWORD=test_1\nCRYPT_PASSWORD2=test-2\n")
+            with patch.dict("os.environ", {"RCLONE_CONFIG_DARKROOM_RAW_KEY": "stale"}):
+                env = b.rclone_environment(root)
+                self.assertEqual(env["RCLONE_CONFIG_DARKROOM_RAW_KEY"], "abc+def/=")
+                self.assertEqual(env["RCLONE_CONFIG_DARKROOM_PASSWORD"], "test_1")
+                self.assertEqual(env["RCLONE_CONFIG_DARKROOM_PASSWORD2"], "test-2")
+            # Refuse unexpected keys, duplicate assignments or shell syntax.
+            for invalid in ("B2_ACCOUNT=x\nB2_KEY=$(bad)\n",
+                            "B2_ACCOUNT=x\nB2_ACCOUNT=y\nB2_KEY=z\n",
+                            "B2_ACCOUNT=x\nOTHER=z\n"):
+                (root / "upload.env").write_text(invalid)
+                with self.assertRaises(RuntimeError):
+                    b.rclone_environment(root)
+
     def test_prepare_retry_and_publish(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -41,6 +59,8 @@ class BackupTest(unittest.TestCase):
             repos.mkdir()
             stage = root / "backup"
             stage.mkdir()
+            (root / "upload.env").write_text("B2_ACCOUNT=test-id\nB2_KEY=abc+def/=\n")
+            (root / "crypt.env").write_text("CRYPT_PASSWORD=test_1\nCRYPT_PASSWORD2=test-2\n")
             objects = {}
             real_run = b.run
 
@@ -52,7 +72,10 @@ class BackupTest(unittest.TestCase):
                     file = args[args.index("--file") + 1]
                     Path(file).write_bytes(cmd.encode())
                 elif cmd == "rclone":
-                    _, _, _, operation, *more = args
+                    _, _, config, operation, *more = args
+                    self.assertEqual(config, "/dev/null")
+                    self.assertEqual(kwargs["env"]["RCLONE_CONFIG_DARKROOM_RAW_KEY"], "abc+def/=")
+                    self.assertNotIn("abc+def/=", args)
                     if operation == "copyto":
                         objects[more[-1]] = Path(more[-2]).read_bytes()
                     elif operation == "cat":

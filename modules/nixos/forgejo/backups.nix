@@ -7,8 +7,14 @@ let
   worker = "${pkgs.python3}/bin/python3 ${../../../scripts/darkroom-backup.py}";
   uploadFile = ../../../secrets/cloud-backup-upload.sops.env;
   cryptFile = ../../../secrets/cloud-backup-crypt.sops.env;
-  secret = sopsFile: key: { inherit sopsFile key; format = "dotenv"; };
-  placeholder = config.sops.placeholder;
+  secret = sopsFile: {
+    inherit sopsFile;
+    format = "dotenv";
+    key = "";
+    owner = "root";
+    group = "root";
+    mode = "0400";
+  };
 in
 {
   # The worker owns no Forgejo or PostgreSQL state. Only backup staging is shared.
@@ -21,32 +27,12 @@ in
     "d ${backupRoot} 2770 root ${backupUser} -"
   ];
 
+  # sops-nix decrypts dotenv files as a whole; selecting a key only works
+  # for YAML/JSON. Keep each complete set root-owned and pass it to the worker
+  # through systemd credentials, not a persistent rclone configuration.
   sops.secrets = {
-    "darkroom/upload/account" = secret uploadFile "B2_ACCOUNT";
-    "darkroom/upload/key" = secret uploadFile "B2_KEY";
-    "darkroom/crypt/password" = secret cryptFile "CRYPT_PASSWORD";
-    "darkroom/crypt/password2" = secret cryptFile "CRYPT_PASSWORD2";
-  };
-  # The read-only key is intentionally not declared on cloud. Root owns the
-  # rendered config; systemd makes it available only to the upload worker.
-  sops.templates."darkroom-rclone.conf" = {
-    owner = "root";
-    group = "root";
-    mode = "0600";
-    content = ''
-      [darkroom_raw]
-      type = b2
-      account = ${placeholder."darkroom/upload/account"}
-      key = ${placeholder."darkroom/upload/key"}
-
-      [darkroom]
-      type = crypt
-      remote = darkroom_raw:bleau-backup-v2
-      filename_encryption = standard
-      directory_name_encryption = true
-      password = ${placeholder."darkroom/crypt/password"}
-      password2 = ${placeholder."darkroom/crypt/password2"}
-    '';
+    "darkroom/upload.env" = secret uploadFile;
+    "darkroom/crypt.env" = secret cryptFile;
   };
 
   systemd.services.forgejo-backup-prepare = {
@@ -83,7 +69,10 @@ in
       Group = backupUser;
       UMask = "0007";
       TimeoutStartSec = "2h";
-      LoadCredential = [ "rclone.conf:${config.sops.templates."darkroom-rclone.conf".path}" ];
+      LoadCredential = [
+        "upload.env:${config.sops.secrets."darkroom/upload.env".path}"
+        "crypt.env:${config.sops.secrets."darkroom/crypt.env".path}"
+      ];
       NoNewPrivileges = true;
       PrivateTmp = true;
       PrivateDevices = true;

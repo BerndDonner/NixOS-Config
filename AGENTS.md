@@ -15,7 +15,11 @@
 - On cloud, `forgejo-offsite-backup.timer` runs daily at 03:50 UTC. The root
   coordinator starts the prepare worker (Forgejo account, local Unix-socket
   PostgreSQL dump) and then upload worker (dedicated account, systemd credential
-  from a root-owned sops-nix template). Git refs, symbolic HEAD and repo names
+  from two root-owned SOPS dotenv files). The worker parses complete dotenv
+  credentials without shell eval and passes values only to rclone in its
+  subprocess environment. Do not select keys from SOPS dotenv files with
+  sops-nix: individual key selection is supported for YAML/JSON, not dotenv.
+  Git refs, symbolic HEAD and repo names
   drive daily selection; a full backup is forced after seven days regardless of
   refs. Non-Git changes may wait up to a week. Online dumps are not an atomic
   snapshot across repositories and PostgreSQL; refs are checked before/after.
