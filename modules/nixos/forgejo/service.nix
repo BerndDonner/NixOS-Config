@@ -10,6 +10,11 @@ in
     forgejoPackage
   ];
 
+  # Cloud already runs PostgreSQL 17. Keep major upgrades explicit rather
+  # than allowing a change of stateVersion or the generic package alias to
+  # select another database cluster.
+  services.postgresql.package = pkgs.postgresql_17;
+
   services.forgejo = {
     enable = true;
 

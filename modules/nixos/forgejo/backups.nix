@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
   # Native PostgreSQL backup for Forgejo. Do not rely on forgejo-db.sql from
@@ -24,7 +24,7 @@
       timestamp=$(${pkgs.coreutils}/bin/date +%s)
       target="/var/backup/forgejo/postgres/forgejo-$timestamp.dump"
 
-      ${pkgs.postgresql}/bin/pg_dump \
+      ${config.services.postgresql.package}/bin/pg_dump \
         --format=custom \
         --file="$target" \
         forgejo
