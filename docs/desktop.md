@@ -100,8 +100,10 @@ SDDM-specific PAM setting and the SDDM settings module. The existing
 Plasma Wayland session and keyboard layout remain unchanged.
 
 The Plasma Login Manager uses the common `login` PAM stack.
-OO7 now replaces the previous KWallet backend and PAM integration;
-see [OO7 migration and verification](oo7.md) before upgrading either host.
+OO7 replaces the previous KWallet storage backend and PAM integration.
+KeepSecret provides the graphical Secret Service client, while kwalletd6
+remains available as an API bridge for legacy applications. See
+[OO7 migration and verification](oo7.md) before upgrading either host.
 
 Build locally before restarting the graphical session; prefer installing
 the next boot generation and rebooting over replacing a running display

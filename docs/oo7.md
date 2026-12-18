@@ -6,9 +6,13 @@ nixpkgs (OO7 0.7.1 at the current pin). The Secret Service provider is
 Plasma Secret portal uses `oo7-portal`. The rest of the KDE portal
 selection is unchanged.
 
-The final (third) migration commit also disables the legacy KWallet
-compatibility service. Apply the migration phases separately on each
-host; do not activate the final commit on an unmigrated machine.
+The desktop configuration keeps the legacy KWallet API bridge (`kwalletd6`)
+available on demand, while disabling the old KWallet storage backend
+(`ksecretd`). KeepSecret is the graphical client for the native Secret
+Service API. This supersedes the earlier third migration commit that
+also disabled the bridge. Apply and verify the migration separately on
+each host; test the revised configuration on kitty before activating it
+on tracy.
 
 The writable XDG data directory `~/.local/share/keyrings` is a Home
 Manager out-of-store symlink to `/secrets/keyrings` on each machine's own
@@ -99,10 +103,11 @@ An unlocked collection reports `b false`. Verify that the imported
 collection contains the expected entries (the `Items` property returns
 object paths, not secret values). If the imported collection remains
 locked or the migration is incomplete, stop here; do not proceed blindly.
-During phases 1 and 2, the old KWallet manager can still be used with the
-compatibility daemon, or a Secret Service GUI such as Seahorse may be
-used for diagnostics.
-Do not export plaintext passwords.
+Use KeepSecret once installed (or another native Secret Service GUI such
+as Seahorse) to inspect the collections. The old KWalletManager can use the bridge,
+but only displays entries compatible with the legacy KWallet schema.
+Do not export plaintext passwords; treat KeepSecret's exchange files as
+sensitive data, even when secret values are Base64-encoded.
 
 Repeat on tracy before switching all clients to the next phase. During
 the transition, KWallet's API bridge is available but its old storage
@@ -121,8 +126,8 @@ private backup. In the event of problems:
 - Boot the last pre-OO7 generation. Before logging back into Plasma,
   restore the saved `kwalletrc` from the vault backup, or restore the
   old KSecretD setting with `kwriteconfig6 --file kwalletrc --group KSecretD --key Enabled true`.
-  If phase 3 was activated, also restore `Wallet/Enabled` to its original
-  value (normally `true`). If no config existed before the migration,
+  Restore `Wallet/Enabled` to its original value (normally `true`).
+  If no config existed before the migration,
   remove only the settings introduced by the migration, not unrelated
   wallet settings.
 - Keep both encrypted databases and the original wallet files. If
@@ -196,25 +201,36 @@ API for saved remote credentials even though Dolphin's normal local file
 operations do not need them. Local mounting authorization uses
 UDisks/Polkit, not KWallet.
 
-Do not disable the compatibility daemon during phases 1 and 2. After
-verifying all required workflows, proceed to phase 3 on that host.
+## Phase 3: Keep the KWallet API bridge and use KeepSecret
 
-## Phase 3: Disable the KWallet compatibility service
+The revised final configuration writes the following settings to kwalletrc
+on each Home Manager activation:
 
-After the native-client tests, Home Manager additionally writes
-`[Wallet] Enabled=false` to `kwalletrc`. KDE Frameworks 6.32 checks this
-setting both in the [KWallet client library](https://github.com/KDE/kwallet/blob/v6.32.0/src/api/KWallet/kwallet.cpp)
-and at [daemon startup](https://github.com/KDE/kwallet/blob/v6.32.0/src/runtime/kwalletd/main.cpp).
-The KWallet API bridge is therefore disabled without patching or rebuilding
-KDE Frameworks. `KSecretD/Enabled=false` and
-`Migration/MigrateTo3rdParty=false` remain in effect. PAM and the Secret
-portal continue to use OO7. Nothing changes in the encrypted storage layout.
+```ini
+[Wallet]
+Enabled=true
+[KSecretD]
+Enabled=false
+[Migration]
+MigrateTo3rdParty=false
+```
 
-Keep the KWallet library and package as dependencies of Plasma; the
-daemon executable and its D-Bus service files can still exist in the
-system closure. A legacy caller may attempt activation, but the daemon
-exits rather than registering its service names. No KWallet data is
-deleted, and `kded6`, Dolphin and other Plasma components are unchanged.
+The first setting enables the legacy client API and allows D-Bus activation
+of kwalletd6, which translates legacy calls to Secret Service. The second
+prevents it from starting the old KWallet storage provider. The third
+keeps KDE's separate migrator disabled so it does not duplicate OO7's native
+migration. See the [KWallet framework README](https://github.com/KDE/kwallet/blob/v6.32.0/README.md).
+`oo7-daemon` remains the only Secret Service provider. The PAM and Secret
+portal configuration, direct-client settings, encrypted vault paths and both
+existing databases are unchanged. No migration or export is required to
+re-enable the bridge after phase 3's earlier disabled-bridge configuration.
+
+Home Manager installs `kdePackages.keepsecret` from the existing stable
+Nixpkgs pin. Launch `keepsecret` to manage the collections exposed by OO7;
+there is no need to enable the old storage backend or run KWalletManager.
+KeepSecret is a standalone application, not a replacement for the KWallet
+System Settings module. Do not enable the old backend in System Settings.
+The Plasma package set still supplies the KF6 wallet API and its bridge.
 
 On kitty, a Discord started directly from an unmodified Nixpkgs checkout
 initially used the compatibility API. Passing
@@ -234,15 +250,18 @@ the flag from phase 2. Never substitute the insecure `basic` backend.
 
 On kitty, launching Dolphin also caused `kded6` to open the compatibility
 wallet, check for a folder, and close it. No credential read or write
-was observed during this test. Disabling the bridge is expected to leave
-ordinary local file operations and UDisks/Polkit authorization intact;
-verify that explicitly. Applications or KIO workers that still require
-the old KWallet API may lose their ability to retrieve or save passwords.
+was observed during this test. Keeping the bridge allows applications and
+KIO workers that still use the legacy API to store and retrieve credentials
+through OO7. They may still need reauthentication if the old entry is in a
+different collection or schema. Ordinary local file operations and
+UDisks/Polkit authorization remain independent of the wallet backend.
 
 ### Activate and verify
 
-On each already migrated host, build the boot generation, reboot and
-log in with a password:
+On kitty (after verifying its OO7 migration), build the boot generation,
+reboot and log in with a password. Apply the same procedure to tracy only
+after validating kitty's workflows and tracy's migration. Prefer a reboot
+to restarting the credential daemon during a running graphical session:
 
 ```sh
 sudo nixos-rebuild boot --flake .#kitty # or .#tracy
@@ -254,31 +273,42 @@ Then verify from a graphical terminal:
 ```sh
 kreadconfig6 --file kwalletrc --group Wallet --key Enabled
 kreadconfig6 --file kwalletrc --group KSecretD --key Enabled
+kreadconfig6 --file kwalletrc --group Migration --key MigrateTo3rdParty
 busctl --user status org.freedesktop.secrets
 busctl --user --acquired list | grep -E '^org\.kde\.(kwalletd[56]|ksecretd)([[:space:]]|$)' || true
+pgrep -u "$(id -u)" -x ksecretd || true
 ```
 
-Both settings should be `false`, the Secret Service owner must be
-`oo7-daemon`, and the last command should produce no names. Repeat the
-name check after using normal applications. Retest the phase 2 workflows,
-especially login unlock, Wi-Fi, SSH passphrases, Git HTTPS, Chrome,
-Discord, and mounting local devices in Dolphin. Confirm the expected
+The three configuration values must be `true`, `false`, `false`, respectively.
+The Secret Service owner must be `oo7-daemon`. `kwalletd6` may appear once a
+legacy application uses the bridge; this is expected, not a second storage
+provider. No `ksecretd` process or acquired `ksecretd` name is expected.
+Repeat the checks after using normal applications. If ksecretd starts or
+another provider owns the Secret Service name, stop testing and investigate.
+
+Retest login unlock, Wi-Fi, SSH passphrases, Git HTTPS, Chrome, Discord,
+VS Code/Continue secret storage if used, and local and remote Dolphin
+workflows. In KeepSecret verify the expected collections and create a
+clearly identified dummy entry (not a real credential). After another reboot,
+confirm that it persists and delete just that test entry. Confirm the
 `/secrets/keyrings` symlink and the unlocked collections as in phase 1.
 
-### Roll back phase 3 alone
+### Roll back the bridge reactivation alone
 
-If an important legacy client stops working, roll back to the phase 2
-generation (or revert the phase 3 commit and rebuild). The Home Manager
-activation modifies a writable KDE configuration file, so the rollback
-does not automatically undo its settings. In a local TTY before starting
-the next Plasma session, explicitly re-enable the compatibility API:
+If the reactivated bridge introduces a regression, boot the previous
+OO7 generation with the disabled bridge (or revert this change and build
+a boot generation). This retains OO7 and its existing data. Since Home
+Manager writes a mutable kwalletrc, verify the expected settings before
+logging back into Plasma. If necessary, in a local TTY explicitly disable
+the bridge again:
 
 ```sh
-kwriteconfig6 --file kwalletrc --group Wallet --key Enabled true
+kwriteconfig6 --file kwalletrc --group Wallet --key Enabled false
 ```
 
-Keep `KSecretD/Enabled=false` and the OO7 service enabled; phase 2 never
-requires restoring the old storage daemon. Do not remove any keyring data.
+Keep `KSecretD/Enabled=false`, `Migration/MigrateTo3rdParty=false` and
+OO7 enabled. Do not remove any keyring data. Do not roll back to the
+old storage backend just to disable the compatibility API.
 
 Archive the old wallet data in the vault only once rollback is no longer
 needed and the user has explicitly confirmed that all required credentials

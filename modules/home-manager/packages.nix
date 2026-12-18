@@ -55,6 +55,7 @@
       kubrick
       ksvg
       kate
+      keepsecret # Native Secret Service GUI for OO7.
       wayland
     ]);
 }
