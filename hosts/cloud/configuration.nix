@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ ... }:
 
 {
   imports = [
@@ -25,31 +25,6 @@
 
   nix.settings.trusted-users = [
     "bleau"
-  ];
-
-  environment.systemPackages = with pkgs; [
-    # Basis
-    git
-    curl
-    wget
-    rsync
-
-    # Archive / Kompression
-    zip
-    unzip
-    zstd
-
-    # CLI-Werkzeuge
-    fd
-    jq
-    file
-    bc
-
-    # Server-Diagnose
-    lsof
-    strace
-    tcpdump
-    dnsutils
   ];
 
   system.stateVersion = "26.05";

@@ -6,49 +6,53 @@ let
   mitos = inputs.mitos.packages.${system}.default;
   toml = pkgs.formats.toml { };
 
-  # Preserve the workstation language servers and formatters. These follow
-  # unstable, including the default clang-tools LLVM version.
+  # Server administration and day-to-day text editing on every host.
+  commonLanguagePackages = with pkgs.unstable; [
+    bash-language-server
+    shfmt
+    python312Packages.python-lsp-server
+    black
+    markdown-oxide
+    marksman
+    prettier
+    nixfmt
+    nixd
+  ];
+
+  # Additional workstation development tools, keeping the previous LSPs.
   developmentPackages = with pkgs.unstable; [
     clang-tools
     rust-analyzer
     gopls
-    bash-language-server
     dockerfile-language-server
     vscode-langservers-extracted
     texlab
-    markdown-oxide
-    marksman
     typescript-language-server
-    prettier
-    nixfmt
-    nixd
     cmake-language-server
     taplo
-    python312Packages.python-lsp-server
     lua-language-server
   ];
 
-  # Match Home Manager's former Helix extraPackages behavior: expose these
-  # tools only to the editor and prefer tools supplied by a project devShell.
-  # The headless cloud host uses the original package without this wrapper.
-  editorPackage =
-    if cfg.developmentTools then
-      pkgs.symlinkJoin {
-        name = "mitos-wrapped-${lib.getVersion mitos}";
-        paths = [ mitos ];
-        preferLocalBuild = true;
-        nativeBuildInputs = [ pkgs.makeWrapper ];
-        postBuild = ''
-          wrapProgram "$out/bin/ms" \
-            --suffix PATH : ${lib.makeBinPath developmentPackages}
-        '';
-      }
-    else
-      mitos;
+  languagePackages =
+    commonLanguagePackages ++ lib.optionals cfg.developmentTools developmentPackages;
+
+  # Make tools available inside Mitos without polluting general shell PATH.
+  # Project devShell tools take precedence; the explicit Nix/TS overrides
+  # below preserve the existing formatter choices.
+  editorPackage = pkgs.symlinkJoin {
+    name = "mitos-wrapped-${lib.getVersion mitos}";
+    paths = [ mitos ];
+    preferLocalBuild = true;
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram "$out/bin/ms" \
+        --suffix PATH : ${lib.makeBinPath languagePackages}
+    '';
+  };
 in
 {
   options.donner.mitos.developmentTools = lib.mkEnableOption
-    "the workstation Mitos language servers and formatters";
+    "additional workstation Mitos language servers and formatters";
 
   config = {
     home.packages = [ editorPackage ];
@@ -110,11 +114,17 @@ in
       };
     };
 
-    xdg.configFile."mitos/languages.toml" = lib.mkIf cfg.developmentTools {
+    xdg.configFile."mitos/languages.toml" = {
       source = toml.generate "mitos-languages.toml" {
         language-server.nixd.command = lib.getExe pkgs.unstable.nixd;
 
         language = [
+          {
+            name = "nix";
+            language-servers = [ "nixd" ];
+            formatter.command = lib.getExe pkgs.unstable.nixfmt;
+          }
+        ] ++ lib.optionals cfg.developmentTools [
           {
             name = "typescript";
             language-servers = [ "typescript-language-server" ];
@@ -123,13 +133,7 @@ in
               args = [ "--parser" "typescript" ];
             };
           }
-          {
-            name = "nix";
-            language-servers = [ "nixd" ];
-            formatter.command = lib.getExe pkgs.unstable.nixfmt;
-          }
         ];
-      };
     };
   };
 }

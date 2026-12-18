@@ -23,9 +23,4 @@ in
   home.packages = [
     zkWrapped
   ];
-
-  programs = {
-    fzf.enable = true;
-    bat.enable = true;
-  };
 }

@@ -6,14 +6,17 @@ separate nixpkgs or Rust toolchain pin. The editor revision follows normal
 flake updates. Mitos 0.3.0 was built with our unstable pin and tested for
 persistent cursor positions, including multiple editor processes, on kitty.
 
-`modules/home-manager/mitos.nix` generates `~/.config/mitos/config.toml` and,
-on workstations, `languages.toml`. It keeps the Gruvbox theme, modal editing,
+`modules/home-manager/mitos.nix` generates `~/.config/mitos/config.toml` and
+`languages.toml` on all hosts. It keeps the Gruvbox theme, modal editing,
 formatting and other existing editor preferences using Mitos's own settings.
 The statusline places the filename on the left because there is no center
-section. Kitty and tracy retain the language servers and formatters in the
-editor's PATH (project devShell tools take precedence); cloud installs only
-the editor and its bundled runtime. The Nix and TypeScript formatter
-overrides use the same selected unstable packages as before.
+section. All hosts expose the common Nix, Python, Bash and Markdown tools in the
+editor's PATH (project devShell tools take precedence for those resolved
+via PATH). Kitty and tracy additionally retain the workstation language
+servers. The Nix and workstation TypeScript formatter overrides use the
+same selected unstable packages as before. Black, shfmt and Prettier are
+also available to the editor without adding new language-specific
+format-on-save overrides for Python, Bash or Markdown.
 
 There is no Steel runtime, cursor-history cog or native locking helper.
 Mitos remembers cursor positions natively, restores sessions in detected
@@ -35,8 +38,10 @@ After activation:
 ```sh
 ms --version
 ms --health
-ms --health nix        # workstation
-ms --health python     # workstation
+ms --health nix
+ms --health python
+ms --health bash
+ms --health markdown
 ms flake.nix
 ```
 

@@ -9,5 +9,9 @@
     ./mitos.nix
   ];
 
-  programs.home-manager.enable = true;
+  programs = {
+    home-manager.enable = true;
+    fzf.enable = true;
+    bat.enable = true;
+  };
 }

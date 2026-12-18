@@ -41,15 +41,6 @@
     cryptsetup
     e2fsprogs
     exfatprogs
-    wget
-    w3m
-    git
-    fd
-    bc
-    zip
-    blesh
-    starship
-    unzip
     usbutils
     pciutils
     imagemagick

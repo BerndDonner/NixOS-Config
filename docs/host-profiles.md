@@ -7,7 +7,7 @@ All three hosts use the same locked stable Nixpkgs and Home Manager inputs
 ## NixOS
 
 - `modules/nixos/base.nix`: shared Nix settings, interactive Bash/ble.sh,
-  Starship, and the OpenSSH server with root login disabled.
+  Starship, shared CLI tools and the OpenSSH server with root login disabled.
 - `modules/nixos/workstation.nix`: base plus Plasma/Wayland, OO7,
   systemd-boot, Europe/Berlin local time, console and firmware tools,
   virtualization, printer support, NordVPN and the local `bernd` user.
@@ -20,7 +20,7 @@ All three hosts use the same locked stable Nixpkgs and Home Manager inputs
 
 ## Home Manager
 
-- `modules/home-manager/base.nix`: shared Git, Mitos, tmux and Vim.
+- `modules/home-manager/base.nix`: shared Git, Mitos, tmux, Vim, fzf and bat.
 - `modules/home-manager/desktop.nix`: base plus graphical packages,
   workstation language tools, SSH client settings, vault links, Secret
   Service credentials and the personal Codex configuration.
@@ -31,3 +31,17 @@ Role imports preserve the distinct user names, authorized keys, hostnames,
 bootloaders, data storage, service settings and secrets. Changes in a shared
 module reach each host on its next rebuild; they do not remotely change a
 running system automatically.
+
+## CLI and editor tools
+
+The common system packages include Python, Git, fd, ripgrep, jq, tree,
+file, bc, gdu, bottom, lazygit, curl, wget, w3m, rsync, rclone, compression
+tools, age, SOPS and network/system diagnostics. Home Manager manages bat
+and fzf for the interactive users. GUI/editor-specific clipboard utilities,
+local filesystem/firmware and hardware tools remain in the workstation
+profile. Installing the age and SOPS binaries on cloud does not create an
+age identity or grant access to any workstation secret.
+
+Mitos has a common Nix/Python/Bash/Markdown language-tool environment on
+all three machines. The expanded workstation toolchain remains opt-in via
+`donner.mitos.developmentTools`. No package input or pin is changed.

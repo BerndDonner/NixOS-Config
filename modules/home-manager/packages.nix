@@ -25,24 +25,14 @@
       vlc
       gimp
       lua54Packages.luarocks
-      ripgrep
-      python3
-      jq
       sqlite
       poppler-utils
-      lazygit
       cargo
       opam
       gcc14
-      tree
-      gdu
-      bottom
       nodejs
       wl-clipboard
       waypipe
-      rclone
-      age
-      sops
       krita
     ])
     ++ (with pkgs.kdePackages; [
