@@ -23,6 +23,10 @@ The two machines do not share or synchronize their keyrings.
 
 ## Phase 1: Backup and migrate, on each desktop host separately
 
+This section describes the migration of an existing legacy wallet. After
+successful verification and final cleanup (below), do not recreate or
+restore the legacy storage layout.
+
 OO7 0.7.1 includes a native KWallet importer (the default
 `kwallet_migration` Cargo feature, enabled by the pinned Nixpkgs build).
 It discovers `$XDG_DATA_HOME/kwalletd/*.kwl`, parses the encrypted files
@@ -55,10 +59,11 @@ Before activating the first migration generation:
    The script checks the vault, refuses an existing OO7 keyring directory
    or running KWallet daemon, and copies the original wallet directory and
    kwalletrc to a private, timestamp-independent backup directory inside
-   `/secrets`. Keep the printed path for rollback. On kitty the original
-   wallet remains in `/secrets/kwallet`; on tracy it remains under the
-   user's XDG data directory. If a keyring directory already exists, stop
-   and inspect it instead of deleting it or allowing an automatic overwrite.
+   `/secrets`. Keep the printed path until verification and final cleanup.
+   During kitty's migration the original wallet was in `/secrets/kwallet`;
+   on tracy it remains under the user's XDG data directory. If a keyring
+   directory already exists, stop and inspect it instead of deleting it
+   or allowing an automatic overwrite.
 3. Build the first migration generation, without switching the running
    session:
 
@@ -118,8 +123,9 @@ old logins will be found automatically.
 ## Rollback
 
 A NixOS generation rollback does not roll back either wallet data or
-mutable KDE configuration. Keep previous boot generations and the
-private backup. In the event of problems:
+mutable KDE configuration. The following legacy-storage rollback is
+only possible before final cleanup, while the original encrypted wallet
+and private backup still exist. In the event of problems:
 
 - Stop credential-using applications and log out of the graphical
   session. Work from a local TTY.
@@ -221,9 +227,9 @@ prevents it from starting the old KWallet storage provider. The third
 keeps KDE's separate migrator disabled so it does not duplicate OO7's native
 migration. See the [KWallet framework README](https://github.com/KDE/kwallet/blob/v6.32.0/README.md).
 `oo7-daemon` remains the only Secret Service provider. The PAM and Secret
-portal configuration, direct-client settings, encrypted vault paths and both
-existing databases are unchanged. No migration or export is required to
-re-enable the bridge after phase 3's earlier disabled-bridge configuration.
+portal configuration and direct-client settings are unchanged. No
+migration or export is required to re-enable the bridge after phase 3's
+earlier disabled-bridge configuration.
 
 Home Manager installs `kdePackages.keepsecret` from the existing stable
 Nixpkgs pin. Launch `keepsecret` to manage the collections exposed by OO7;
@@ -310,7 +316,49 @@ Keep `KSecretD/Enabled=false`, `Migration/MigrateTo3rdParty=false` and
 OO7 enabled. Do not remove any keyring data. Do not roll back to the
 old storage backend just to disable the compatibility API.
 
-Archive the old wallet data in the vault only once rollback is no longer
-needed and the user has explicitly confirmed that all required credentials
-are usable. Keep the original encrypted backup, including tracy's old
-wallet, until that confirmation.
+## Final cleanup after successful migration (per host)
+
+OO7 is the only persistent credential storage backend for the desktop
+secret APIs. The `Kdewallet` collection in KeepSecret is an OO7 keyring,
+not the old KWallet file format. Keep the native `/secrets/keyrings`
+directory and its contents, including both `kdewallet.keyring` and
+`login.keyring`. The legacy API bridge and its configuration remain enabled.
+
+Before removing any legacy files, decrypt and compare the actual values
+of **every entry** in both the original `.kwl` and its migration backup
+with the corresponding OO7 entries. Differing encrypted file bytes do not
+necessarily mean differing decoded values. Verify that important clients
+can use the imported secrets: in particular, Plasma-NM 6.8 uses QtKeychain
+and the libsecret backend looks for `type=plaintext` (or `base64`), whereas
+an old NetworkManager map is imported with `type=map`. For agent-owned Wi-Fi
+profiles, copy the validated JSON map into a new plaintext item with the
+same `server` and `user` attributes, without overwriting an existing new
+credential. Verify the copied value and test the connection when available.
+The original OO7 map may remain available to legacy clients.
+
+On kitty, the original and backup wallets were independently decrypted
+and all eight entries in each matched their OO7 counterparts. The three
+Wi-Fi entries requiring conversion were also copied and fully compared.
+Do not treat this host-specific result as verification on tracy.
+
+The vault service no longer creates `/secrets/kwallet` or the unused
+`/secrets/git` directory, and kitty's Home Manager configuration no longer
+links `~/.local/share/kwalletd` to the old vault directory. Apply the new
+configuration before removing the old paths. It deliberately performs
+**no automatic deletion** of credential files, especially on tracy.
+
+After a successful login and verification of the mounted vault, Secret
+Service provider, native keyrings and removal of the old Home Manager
+link, manually delete the verified legacy `.kwl`, `.salt`, migration stamp,
+attributes file, and the corresponding `kwallet-migration-*` backup on
+that host only. Inspect the paths before deleting them; never use a glob
+that could select an unverified backup. Remove the empty `/secrets/git`
+directory with `rmdir` only. Do not retain an archive of the legacy format
+once verification is complete. A rollback to a pre-OO7 generation can no
+longer recover those deleted wallet files.
+
+On tracy, retain any existing original wallet and migration backup until
+its own migration and content verification are complete. The one-time
+backup utility remains available for that transition. The final cleanup
+must not delete or relocate any native keyrings, NetworkManager profiles,
+WireGuard data, SSH keys, age keys, or rclone configuration.
