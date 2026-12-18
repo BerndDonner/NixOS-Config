@@ -1,0 +1,49 @@
+# NixOS-Config maintenance
+
+- This is a shared declarative configuration for kitty, tracy and the headless
+  Forgejo server cloud. Preserve the workstation/server split. Do not change
+  `system.stateVersion`, database major version or SSH access as part of routine
+  modernization. Do not run disko on the existing VPS.
+- SOPS-encrypted dotenv files in `secrets/` may be committed. Never print their
+  decrypted values, copy an age identity into the repository or Nix store, or
+  request credentials in chat. `.sops.yaml` defines public recipients: cloud
+  receives only `cloud-*` service secrets except the explicitly workstation-only
+  restore key. Client identities stay under `/secrets/sops/age/keys.txt`; cloud
+  has its own identity in `/var/lib/sops-nix/key.txt`. Do not regenerate keys
+  without checking existing encrypted data. Verify new recipients using a dummy
+  document before changing keys. sops-nix is imported only on cloud.
+- On cloud, `forgejo-offsite-backup.timer` runs daily at 03:50 UTC. The root
+  coordinator starts the prepare worker (Forgejo account, local Unix-socket
+  PostgreSQL dump) and then upload worker (dedicated account, systemd credential
+  from a root-owned sops-nix template). Git refs, symbolic HEAD and repo names
+  drive daily selection; a full backup is forced after seven days regardless of
+  refs. Non-Git changes may wait up to a week. Online dumps are not an atomic
+  snapshot across repositories and PostgreSQL; refs are checked before/after.
+- Backup generations live in `bleau-backup-v2`, encrypted by rclone crypt. B2
+  default retention is governance/180 days; lifecycle keeps all versions.
+  The upload key has no delete, retention, lifecycle or bypass-governance
+  permissions (B2 writeFiles can still hide a version). Never give cloud the
+  master/admin key. `rclone copyto --immutable` and cryptcheck publish paired
+  dumps before the completion manifest. A failed transfer keeps `pending` for
+  retry; `last` contains the last verified generation. No automatic offsite
+  pruning or full restore operation is implemented. Do not delete the old
+  bucket or the old local config before the first new verified backup.
+- `nix develop .#darkroom-backup` on kitty/tracy is the read-only backup shell;
+  it loads only the restore and crypt sets. Its displayed instructions cover
+  listing, manifest and download, not full disaster recovery. Do not use the
+  upload or master key in this shell. Encrypted secrets are available in the
+  flake closure; plaintext values stay in the shell's environment.
+- When diagnosing problems, ask for versions, `systemctl --failed`, and
+  `systemctl status forgejo-offsite-backup forgejo-backup-prepare
+  forgejo-backup-upload` or their journal output. Do not ask for raw rclone
+  config, `backblaze-b2 account authorize` output, environment dumps, or
+  contents of `/run/secrets`. For a deliberate fresh backup: `sudo touch
+  /var/backup/darkroom-v2/force` then `sudo systemctl start
+  forgejo-offsite-backup.service`. Check `pending` first after a failed upload.
+- Test offline with `python3 tests/test-darkroom-backup.py` and evaluate/build
+  the cloud system before deployment. Ensure `nix flake lock` records the new
+  sops-nix input without updating unrelated inputs. Retain the previous boot
+  generation and VPS console access during activation. Verify Forgejo HTTP/SSH,
+  LFS and successful upload plus workstation readback before removing old state.
+- AIDE, Falco, comprehensive detection/alerting and a standalone restore repo
+  are deliberately deferred. Avoid unnecessary abstractions and new services.

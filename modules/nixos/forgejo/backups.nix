@@ -1,75 +1,112 @@
-{ config, pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
+let
+  cfg = config.services.forgejo;
+  backupRoot = "/var/backup/darkroom-v2";
+  backupUser = "darkroom-backup";
+  worker = "${pkgs.python3}/bin/python3 ${../../../scripts/darkroom-backup.py}";
+  uploadFile = ../../../secrets/cloud-backup-upload.sops.env;
+  cryptFile = ../../../secrets/cloud-backup-crypt.sops.env;
+  secret = sopsFile: key: { inherit sopsFile key; format = "dotenv"; };
+  placeholder = config.sops.placeholder;
+in
 {
-  # Native PostgreSQL backup for Forgejo. Do not rely on forgejo-db.sql from
-  # `forgejo dump` for PostgreSQL restore.
+  # The worker owns no Forgejo or PostgreSQL state. Only backup staging is shared.
+  users.groups.${backupUser} = { };
+  users.users.${backupUser} = {
+    isSystemUser = true;
+    group = backupUser;
+  };
   systemd.tmpfiles.rules = [
-    "d /var/backup/forgejo/postgres 0750 postgres postgres -"
+    "d ${backupRoot} 2770 root ${backupUser} -"
   ];
 
-  systemd.services.forgejo-pg-dump = {
-    description = "Native PostgreSQL dump for Forgejo";
+  sops.secrets = {
+    "darkroom/upload/account" = secret uploadFile "B2_ACCOUNT";
+    "darkroom/upload/key" = secret uploadFile "B2_KEY";
+    "darkroom/crypt/password" = secret cryptFile "CRYPT_PASSWORD";
+    "darkroom/crypt/password2" = secret cryptFile "CRYPT_PASSWORD2";
+  };
+  # The read-only key is intentionally not declared on cloud. Root owns the
+  # rendered config; systemd makes it available only to the upload worker.
+  sops.templates."darkroom-rclone.conf" = {
+    owner = "root";
+    group = "root";
+    mode = "0600";
+    content = ''
+      [darkroom_raw]
+      type = b2
+      account = ${placeholder."darkroom/upload/account"}
+      key = ${placeholder."darkroom/upload/key"}
 
-    serviceConfig = {
-      Type = "oneshot";
-      User = "postgres";
-      Group = "postgres";
-      SupplementaryGroups = [ "forgejo" ];
-      UMask = "0077";
-    };
-
-    script = ''
-      set -euo pipefail
-
-      timestamp=$(${pkgs.coreutils}/bin/date +%s)
-      target="/var/backup/forgejo/postgres/forgejo-$timestamp.dump"
-
-      ${config.services.postgresql.package}/bin/pg_dump \
-        --format=custom \
-        --file="$target" \
-        forgejo
-
-      ${pkgs.findutils}/bin/find \
-        /var/backup/forgejo/postgres \
-        -type f \
-        -name 'forgejo-*.dump' \
-        -mtime +28 \
-        -delete
+      [darkroom]
+      type = crypt
+      remote = darkroom_raw:bleau-backup-v2
+      filename_encryption = standard
+      directory_name_encryption = true
+      password = ${placeholder."darkroom/crypt/password"}
+      password2 = ${placeholder."darkroom/crypt/password2"}
     '';
   };
 
-  systemd.timers.forgejo-pg-dump = {
-    wantedBy = [ "timers.target" ];
-
-    timerConfig = {
-      OnCalendar = "*-*-* 03:40:00";
-      Persistent = true;
-      Unit = "forgejo-pg-dump.service";
-    };
-  };
-
-  systemd.services.forgejo-offsite-backup = {
-    description = "Encrypted Forgejo backup to Backblaze B2";
-
+  systemd.services.forgejo-backup-prepare = {
+    description = "Prepare paired Forgejo and PostgreSQL backup when due";
+    after = [ "forgejo.service" "postgresql.service" ];
+    requires = [ "forgejo.service" "postgresql.service" ];
+    path = [ cfg.package config.services.postgresql.package pkgs.git pkgs.zstd ];
     serviceConfig = {
       Type = "oneshot";
-      User = "root";
+      User = cfg.user;
+      Group = cfg.group;
+      SupplementaryGroups = [ backupUser ];
+      UMask = "0007";
+      TimeoutStartSec = "2h";
+      WorkingDirectory = cfg.stateDir;
     };
+    script = ''
+      exec ${worker} prepare ${lib.escapeShellArg backupRoot} \
+        ${lib.escapeShellArg cfg.repositoryRoot} ${lib.escapeShellArg cfg.stateDir} \
+        ${lib.escapeShellArg "${cfg.customDir}/conf/app.ini"} \
+        ${lib.escapeShellArg cfg.database.name} ${lib.escapeShellArg cfg.database.user} \
+        ${lib.escapeShellArg (if cfg.database.socket == null then "/run/postgresql" else cfg.database.socket)}
+    '';
+  };
 
+  systemd.services.forgejo-backup-upload = {
+    description = "Publish and verify immutable encrypted Forgejo backup";
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    path = [ pkgs.rclone ];
+    serviceConfig = {
+      Type = "oneshot";
+      User = backupUser;
+      Group = backupUser;
+      UMask = "0007";
+      TimeoutStartSec = "2h";
+      LoadCredential = [ "rclone.conf:${config.sops.templates."darkroom-rclone.conf".path}" ];
+    };
+    script = ''
+      exec ${worker} upload ${lib.escapeShellArg backupRoot}
+    '';
+  };
+
+  # Only coordination needs root. Never process repository data or upload as root.
+  # Start workers sequentially, so a failed preparation cannot publish a dump.
+  systemd.services.forgejo-offsite-backup = {
+    description = "Daily Forgejo backup check and offsite transfer";
+    serviceConfig = {
+      Type = "oneshot";
+      TimeoutStartSec = "5h";
+    };
     script = ''
       set -euo pipefail
-
-      ${pkgs.rclone}/bin/rclone \
-        --config /home/bleau/.config/rclone/rclone.conf \
-        sync \
-        /var/backup/forgejo \
-        b2-crypt:
+      ${pkgs.systemd}/bin/systemctl start forgejo-backup-prepare.service
+      ${pkgs.systemd}/bin/systemctl start forgejo-backup-upload.service
     '';
   };
 
   systemd.timers.forgejo-offsite-backup = {
     wantedBy = [ "timers.target" ];
-
     timerConfig = {
       OnCalendar = "*-*-* 03:50:00";
       Persistent = true;

@@ -34,15 +34,8 @@ in
     # Git object storage with Git LFS.
     lfs.enable = true;
 
-    # Forgejo's own application-data dump. PostgreSQL is backed up separately
-    # with pg_dump in backups.nix.
-    dump = {
-      enable = true;
-      interval = "03:30";
-      type = "tar.zst";
-      backupDir = "/var/backup/forgejo";
-      age = "4w";
-    };
+    # The paired backup worker in backups.nix owns the schedule and dumps.
+    dump.enable = false;
 
     settings = {
       DEFAULT.APP_NAME = "The Darkroom";

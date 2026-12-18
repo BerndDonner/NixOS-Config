@@ -288,6 +288,10 @@
 
       # Python is only needed for the bundle integrity verifier, not as a
       # system runtime dependency of ConTeXt.
+      devShells.${system}.darkroom-backup = import ./lib/darkroom-backup-shell.nix {
+        inherit pkgs;
+      };
+
       devShells.${system}.context = pkgs.mkShellNoCC {
         packages = [ pkgs.python3 ];
       };
