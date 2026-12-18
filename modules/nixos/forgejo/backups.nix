@@ -84,6 +84,18 @@ in
       UMask = "0007";
       TimeoutStartSec = "2h";
       LoadCredential = [ "rclone.conf:${config.sops.templates."darkroom-rclone.conf".path}" ];
+      NoNewPrivileges = true;
+      PrivateTmp = true;
+      PrivateDevices = true;
+      ProtectSystem = "strict";
+      ProtectHome = true;
+      ProtectKernelTunables = true;
+      ProtectKernelModules = true;
+      ProtectControlGroups = true;
+      RestrictSUIDSGID = true;
+      CapabilityBoundingSet = "";
+      RestrictAddressFamilies = [ "AF_UNIX" "AF_INET" "AF_INET6" "AF_NETLINK" ];
+      ReadWritePaths = [ backupRoot ];
     };
     script = ''
       exec ${worker} upload ${lib.escapeShellArg backupRoot}

@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, lib, ... }:
 
 let
   webDomain = config.services.forgejo.settings.server.DOMAIN;
@@ -16,6 +16,21 @@ in
       encode zstd gzip
       reverse_proxy ${httpAddr}:${httpPort}
     '';
+  };
+
+  # Caddy needs its state directory for certificates, but not users' homes
+  # or writable system paths. Keep the module's existing bind capabilities.
+  systemd.services.caddy.serviceConfig = {
+    NoNewPrivileges = true;
+    PrivateTmp = true;
+    PrivateDevices = true;
+    ProtectSystem = lib.mkForce "strict";
+    ProtectHome = lib.mkForce true;
+    ProtectKernelTunables = true;
+    ProtectKernelModules = true;
+    ProtectControlGroups = true;
+    RestrictSUIDSGID = true;
+    ReadWritePaths = [ config.services.caddy.dataDir ];
   };
 
   networking.firewall.allowedTCPPorts = [
