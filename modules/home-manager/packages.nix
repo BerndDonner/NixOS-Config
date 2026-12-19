@@ -2,8 +2,9 @@
 
 {
   home.packages =
-    (with pkgs; [
-      firefox
+    # Install plain Firefox only on hosts without a configured Firefox module.
+    lib.optional (!config.programs.firefox.enable) pkgs.firefox
+    ++ (with pkgs; [
       (google-chrome.override {
         commandLineArgs = "--password-store=gnome-libsecret";
       })

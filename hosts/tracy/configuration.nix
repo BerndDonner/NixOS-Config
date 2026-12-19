@@ -6,15 +6,13 @@
     ../../modules/nixos/workstation.nix
     ../../modules/nixos/initrd-ssh-unlock.nix
     ./hardware-configuration.nix
-    ./nvidia/vaapi.nix
     ./vault.nix
   ];
 
   networking.hostName = "tracy";
   networking.interfaces.enp4s0.wakeOnLan.enable = true;
 
-  # CUDA is needed on this workstation; the NVIDIA module supplies VA-API
-  # support through hardware.graphics.extraPackages.
+  # CUDA is needed for compute and Blender.
   environment.systemPackages = [ pkgs.cudatoolkit ];
 
   # Despite its name, this option activates the NixOS NVIDIA driver
@@ -45,11 +43,8 @@
     nvidiaSettings = false;
     package = config.boot.kernelPackages.nvidiaPackages.stable;
 
-    # Keep the existing Firefox VA-API path until Vulkan Video is tested.
-    vaapi = {
-      enable = true;
-      firefox.enable = true;
-    };
+    # Firefox uses native Vulkan Video instead of the NVDEC-to-VA-API bridge.
+    videoAcceleration = false;
   };
 
   # Use the same DHCPv4 client identifier in stage 1 and stage 2.
