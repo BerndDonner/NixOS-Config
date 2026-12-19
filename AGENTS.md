@@ -1,5 +1,19 @@
 # NixOS-Config maintenance
 
+- The root `flake.nix` is the sole flake and owns the shared `flake.lock`.
+  It assembles `overlays/default.nix`, `pkgs/default.nix`,
+  `hosts/default.nix`, `lib/default.nix` and `devshells/default.nix`.
+  Preserve the public output names and the stable/unstable input and overlay
+  selection when reorganizing these files. Do not introduce nested flakes
+  or additional lockfiles for the ready-to-use dev shells.
+- Ready-to-use shells live in `devshells/<name>/default.nix`. Each takes
+  `{ pkgs }` and returns `{ description = "..."; shell = ...; }`.
+  The directory name is the named flake output. The catalog discovers
+  directories automatically; put reusable helpers in `lib/` instead.
+  `nix develop` without a name prints the generated overview without loading
+  credentials and returns immediately to the calling shell; it is not an
+  interactive environment. Use `nix develop .#<name>` (also with `-c`)
+  for a real working environment. Do not add a directory named `default`.
 - This is a shared declarative configuration for kitty, tracy, the headless
   Forgejo server cloud and the Contabo agent/build server sisy. Preserve the
   workstation/server split. Do not change

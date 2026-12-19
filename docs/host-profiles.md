@@ -5,7 +5,7 @@ All four hosts use the same locked stable Nixpkgs and Home Manager inputs
 original `system.stateVersion` and `home.stateVersion` are compatibility
 baselines, NOT operating system versions; do not synchronize them.
 
-`flake.nix` uses one host constructor for Home Manager wiring and the
+`hosts/default.nix`, imported by the root flake, uses one host constructor for Home Manager wiring and the
 role-specific overlays. The role also selects the SOPS and Disko modules
 for servers; it does not run Disko or modify storage.
 

@@ -9,6 +9,11 @@ All hosts share the NixOS and Home Manager base profiles; workstation and
 server roles remain separate. See [host profiles](docs/host-profiles.md) and
 [AGENTS.md](AGENTS.md) for cloud deployment and maintenance context.
 
+Run `nix develop` from this repository for an automatically generated overview
+of ready-to-use development shells. It prints the available commands and returns
+to the calling shell. Use the displayed named command to enter a shell.
+All definitions in `devshells/` share the central lockfile.
+
 NordVPN on kitty and tracy uses the NixOS module supplied by nixpkgs.
 See [NordVPN migration and verification](docs/nordvpn.md).
 
