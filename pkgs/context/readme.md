@@ -37,7 +37,7 @@ pixel identity or guarantee correctness for all documents.
 
 The derivation in `luametatex.nix` still accepts an **ordered** `enginePatches`
 list (using `--fuzz=0`), as well as optional `localVersion` and `patchLabel`
-arguments. The shared `mkContextPackage` builder in the root flake supplies
+arguments. The shared `pkgs/context/package.nix` builder supplies
 the same source revision and filter/Vim module to both variants by
 construction. New patches must be tracked by Git before Nix can see them.
 

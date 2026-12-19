@@ -67,7 +67,6 @@
   outputs =
     inputs@{
       nixpkgs,
-      nixpkgs-unstable,
       home-manager,
       disko,
       ...
@@ -79,75 +78,20 @@
       # definition below.
       system = "x86_64-linux";
 
-      # -----------------------------------------------------------------------
-      # Overlays
-      # -----------------------------------------------------------------------
-      overlayUnstable = final: prev: {
-        unstable = import nixpkgs-unstable {
-          system = final.stdenv.hostPlatform.system;
-          config = final.config;
-        };
-      };
-
-      # Independent Codex source pin; build dependencies from unstable.
-      overlayCodex = final: prev: {
-        codex = final.unstable.callPackage ./pkgs/codex/codex.nix { };
-      };
-
-      overlayPygameAvx2 =
-        import ./overlays/pygame-avx2.nix;
-
-      # One source and package builder for both variants. They differ
-      # only in their local patch stack and version marker.
-      # The external filter/Vim modules are fixed by a separate flake input.
-      mkContextPackage = packageSet: args:
-        packageSet.callPackage ./pkgs/context/luametatex.nix (
-          args // {
-            contextSource = inputs.context-src;
-            contextRevision = inputs.context-src.rev or "unknown";
-            moduleFilter = inputs.filter-src;
-          }
-        );
-
-      # The productive default, including all consumers of the exported
-      # overlay, is the patched engine (not the unpatched comparison build).
-      overlayContext = final: prev: {
-        contextLmtx = mkContextPackage final {
-          enginePatches = [
-            ./pkgs/context/patches/luametatex-math-glue-noautobreak.patch
-          ];
-          localVersion = "2026.12.16-p1";
-          patchLabel = "math-glue-noautobreak";
-        };
-      };
-
-      overlayTioFork = final: prev: {
-        tio-fork = prev.tio.overrideAttrs (_old: {
-          pname = "tio-fork";
-          version = "3.9-unstable-${builtins.substring 0 8 (inputs.tio-src.rev or "unknown")}";
-          src = inputs.tio-src;
-        });
-      };
+      overlays = import ./overlays { inherit inputs; };
 
       # Package set used by this flake's own packages and devShells.
       pkgs = import nixpkgs {
         inherit system;
 
         overlays = [
-          overlayUnstable
-          overlayCodex
-          overlayPygameAvx2
-          overlayContext
-          overlayTioFork
+          overlays.unstable
+          overlays.codex
+          overlays.pygame-avx2
+          overlays.context
+          overlays.tio-fork
         ];
       };
-
-      # Unpatched reference of exactly the same locked source. This output
-      # is for regression tests and is not included in the productive shell.
-      contextUpstream = mkContextPackage pkgs {
-        enginePatches = [ ];
-      };
-
 
       # One constructor for every managed host. Select the role once;
       # do not duplicate the Home Manager wiring or role overlays.
@@ -171,11 +115,11 @@
               home-manager.nixosModules.home-manager
               ({
                 nixpkgs.overlays =
-                  [ overlayUnstable ]
+                  [ overlays.unstable ]
                   ++ nixpkgs.lib.optionals (!server) [
-                    overlayCodex
-                    overlayPygameAvx2
-                    overlayContext
+                    overlays.codex
+                    overlays.pygame-avx2
+                    overlays.context
                   ];
 
                 home-manager.useGlobalPkgs = true;
@@ -200,38 +144,7 @@
         sisy = mkHost { name = "sisy"; user = "bernd"; server = true; };
       };
 
-      # -----------------------------------------------------------------------
-      # Packages
-      #
-      # Public flake API (one ConTeXt source, two build variants):
-      #   .#context                 patched productive default, 2026.12.16-p1
-      #   .#context-upstream        unpatched build of the same source
-      #   .#context-sandbox-patched portable archive of the default
-      #   .#context-docs            documentation archive of the default
-      # -----------------------------------------------------------------------
-      packages.${system} = {
-        bootdev-cli =
-          pkgs.callPackage ./pkgs/bootdev-cli/bootdev-cli.nix { };
-
-        # This is *also* pkgs.contextLmtx from overlays.context.
-        context = pkgs.contextLmtx;
-        context-upstream = contextUpstream;
-
-        # Exactly one portable engine: the productive, patched default.
-        context-sandbox-patched = pkgs.callPackage ./pkgs/context/sandbox.nix {
-          contextPackage = pkgs.contextLmtx;
-        };
-
-        context-docs = pkgs.callPackage ./pkgs/context/docs.nix {
-          contextPackage = pkgs.contextLmtx;
-          contextRevision = inputs.context-src.rev or "unknown";
-        };
-
-        codex = pkgs.codex;
-
-        tio-fork = pkgs.tio-fork;
-        devflake-update = import ./lib/devflake-update.nix { inherit pkgs; };
-      };
+      packages.${system} = import ./pkgs { inherit inputs pkgs; };
 
       devShells.${system} = {
         darkroom-backup = import ./lib/darkroom-backup-shell.nix {
@@ -245,21 +158,7 @@
         };
       };
 
-      # -----------------------------------------------------------------------
-      # Reusable overlays
-      #
-      # Public API used by external development flakes, e.g.:
-      #
-      #   nixos-config.overlays.unstable
-      #   nixos-config.overlays.pygame-avx2
-      # -----------------------------------------------------------------------
-      overlays = {
-        unstable = overlayUnstable;
-        codex = overlayCodex;
-        pygame-avx2 = overlayPygameAvx2;
-        context = overlayContext;
-        tio-fork = overlayTioFork;
-      };
+      inherit overlays;
 
       # -----------------------------------------------------------------------
       # Reusable development helpers
