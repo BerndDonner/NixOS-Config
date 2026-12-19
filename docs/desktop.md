@@ -23,9 +23,23 @@ for Plasma and the console. On tracy, `services.xserver.videoDrivers =
 the driver even under Wayland. The pinned module would otherwise stop
 adding `nvidia`, `nvidia_modeset` and `nvidia_drm` to `boot.kernelModules`
 when Xorg is disabled, so tracy now lists them explicitly. The existing
-GBM, DRM modesetting, CUDA and native VA-API configuration is retained.
+GBM, DRM modesetting, CUDA and Firefox VA-API configuration is retained.
 Font directories with the historical `X11/fonts` name are left intact
 for ConTeXt and other font consumers.
+
+For the 26.11 upgrade, the pinned NVIDIA production driver is 620.73.04.
+The NVIDIA module enables DRM fbdev together with modesetting, installs
+its VA-API driver through `hardware.graphics.extraPackages`, and uses
+kernel suspend notifiers by default with the open kernel modules and
+power management enabled. No separate fbdev argument is needed. The
+obsolete PAT parameter and unused DDC/CI override are removed. The
+legacy VA-API-to-VDPAU translation package and duplicate CUDA toolkit
+installation are also removed.
+
+Keep the existing GBM override and Firefox VA-API module for the first
+boot into 26.11; test auto-selection of GBM and Vulkan Video separately.
+In particular, the existing Firefox module still disables the RDD
+sandbox; replacing that workaround is a separate security improvement.
 
 Test kitty first, then tracy. Before activating tracy, verify the
 resolved configuration (the module list should include all three
@@ -33,6 +47,8 @@ NVIDIA modules):
 
 ```sh
 nix eval --json .#nixosConfigurations.tracy.config.hardware.nvidia.enabled
+nix eval --raw .#nixosConfigurations.tracy.config.hardware.nvidia.package.version
+nix eval --json .#nixosConfigurations.tracy.config.hardware.nvidia.powerManagement.kernelSuspendNotifier
 nix eval --json .#nixosConfigurations.tracy.config.boot.kernelModules
 nix eval --json .#nixosConfigurations.tracy.config.programs.xwayland.enable
 ```

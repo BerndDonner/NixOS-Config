@@ -1,5 +1,5 @@
 # Desktop with NVIDIA GPU and XP-Pen tablet (tracy).
-{ config, lib, pkgs, ... }:
+{ config, pkgs, ... }:
 
 {
   imports = [
@@ -13,90 +13,44 @@
   networking.hostName = "tracy";
   networking.interfaces.enp4s0.wakeOnLan.enable = true;
 
-  environment.systemPackages = with pkgs; [
-    cudatoolkit
-    libva-vdpau-driver
-    nvidia-vaapi-driver
-  ];
-
-  # Enable OpenGL
-  hardware.graphics.enable = true;
+  # CUDA is needed on this workstation; the NVIDIA module supplies VA-API
+  # support through hardware.graphics.extraPackages.
+  environment.systemPackages = [ pkgs.cudatoolkit ];
 
   # Despite its name, this option activates the NixOS NVIDIA driver
   # integration for Wayland and CUDA as well as X11 clients.
   services.xserver.videoDrivers = [ "nvidia" ];
 
-  # NVIDIA module loading and existing hardware parameters.
-  boot = {
-    # The pinned NVIDIA module adds these only when services.xserver.enable
-    # is true. Preserve the existing module loading for the Wayland desktop.
-    kernelModules = [
-      "nvidia"
-      "nvidia_modeset"
-      "nvidia_drm"
-    ];
-    kernelParams = [ "nvidia_drm.fbdev=1" ];
+  # The pinned NVIDIA module only adds these when Xorg is enabled.
+  # Keep explicit module loading for the Wayland-only desktop.
+  boot.kernelModules = [
+    "nvidia"
+    "nvidia_modeset"
+    "nvidia_drm"
+  ];
 
-    extraModprobeConfig =
-      "options nvidia "
-      + lib.concatStringsSep " " [
-        # nvidia assume that by default your CPU does not support PAT,
-        # but this is effectively never the case in 2023
-        "NVreg_UsePageAttributeTable=1"
-        # This is sometimes needed for ddc/ci support, see
-        # https://www.ddcutil.com/nvidia/
-        #
-        # Current monitor does not support it, but this is useful for
-        # the future
-        "NVreg_RegistryDwords=RMUseSwI2c=0x01;RMI2cSpeed=100"
-      ];
-  };
-
-  environment.variables = {
-    # Required to run the correct GBM backend for nvidia GPUs on wayland
-    GBM_BACKEND = "nvidia-drm";
-  };
+  # Retain this until automatic GBM backend selection is tested on tracy.
+  environment.variables.GBM_BACKEND = "nvidia-drm";
 
   hardware.nvidia = {
-    # Modesetting is required.
+    # NixOS also sets fbdev automatically when modesetting is enabled.
     modesetting.enable = true;
 
-    # Nvidia power management. Experimental, and can cause sleep/suspend to fail.
-    # Enable this if you have graphical corruption issues or application crashes after waking
-    # up from sleep. This fixes it by saving the entire VRAM memory to /tmp/ instead 
-    # of just the bare essentials.
+    # Preserve VRAM across suspend/resume. With open modules and driver
+    # >= 595, NixOS automatically uses the kernel suspend notifiers.
     powerManagement.enable = true;
 
-    # Fine-grained power management. Turns off GPU when not in use.
-    # Experimental and only works on modern Nvidia GPUs (Turing or newer).
-    #powerManagement.finegrained = false;
-
-    # Use the NVidia open source kernel module (not to be confused with the
-    # independent third-party "nouveau" open source driver).
-    # Support is limited to the Turing and later architectures. Full list of 
-    # supported GPUs is at: 
-    # https://github.com/NVIDIA/open-gpu-kernel-modules#compatible-gpus 
-    # Only available from driver 515.43.04+
-    # Currently alpha-quality/buggy, so false is currently the recommended setting.
+    # The open kernel modules are recommended for Ada Lovelace.
     open = true;
-
-    # Enable the Nvidia settings menu,
-    # accessible via `nvidia-settings`.
-    # The nvidia-settings build is currently broken due to a missing
-    # vulkan header; re-enable whenever
-    # 0384602eac8bc57add3227688ec242667df3ffe3the hits stable.
     nvidiaSettings = false;
-
-    # Optionally, you may need to select the appropriate driver version for your specific GPU.
-
     package = config.boot.kernelPackages.nvidiaPackages.stable;
 
+    # Keep the existing Firefox VA-API path until Vulkan Video is tested.
     vaapi = {
       enable = true;
       firefox.enable = true;
     };
   };
-
 
   # Use the same DHCPv4 client identifier in stage 1 and stage 2.
   boot.initrd.systemd.network.networks."10-initrd-ethernet".dhcpV4Config.ClientIdentifier = "mac";
