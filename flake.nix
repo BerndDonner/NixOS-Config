@@ -251,6 +251,37 @@
             }
           ];
         };
+
+        # ---------------------------------------------------------------------
+        # sisy
+        # NixOS 26.11, Contabo agent and build server (initial base only).
+        # ---------------------------------------------------------------------
+        sisy = nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+
+          modules = [
+            ./hosts/sisy/configuration.nix
+
+            disko.nixosModules.disko
+            ./hosts/sisy/disko.nix
+
+            home-manager.nixosModules.home-manager
+            {
+              nixpkgs.overlays = [
+                overlayUnstable
+              ];
+
+              home-manager.useGlobalPkgs = true;
+              home-manager.useUserPackages = true;
+
+              home-manager.extraSpecialArgs = {
+                inherit inputs;
+              };
+              home-manager.users.bernd =
+                import ./hosts/sisy/home.nix;
+            }
+          ];
+        };
       };
 
       # -----------------------------------------------------------------------

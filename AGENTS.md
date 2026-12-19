@@ -1,9 +1,11 @@
 # NixOS-Config maintenance
 
-- This is a shared declarative configuration for kitty, tracy and the headless
-  Forgejo server cloud. Preserve the workstation/server split. Do not change
+- This is a shared declarative configuration for kitty, tracy, the headless
+  Forgejo server cloud and the Contabo agent/build server sisy. Preserve the workstation/server split. Do not change
   `system.stateVersion`, database major version or SSH access as part of routine
-  modernization. Do not run disko on the existing VPS.
+  modernization. Never run disko on cloud. For a deliberate initial
+  provisioning of sisy, follow docs/sisy-installation.md; do not run disko on
+  an installed host during routine updates.
 - SOPS-encrypted dotenv files in `secrets/` may be committed. Never print their
   decrypted values, copy an age identity into the repository or Nix store, or
   request credentials in chat. `.sops.yaml` defines public recipients: cloud
@@ -63,3 +65,11 @@
   custom secrets in the archive when validating a new backup setup.
 - AIDE, Falco, comprehensive detection/alerting and a standalone restore repo
   are deliberately deferred. Avoid unnecessary abstractions and new services.
+
+- Sisy's initial configuration intentionally excludes CI, Docker, RustDesk,
+  HTTP serving, Codex credentials and other application services. Preserve
+  its static Contabo IPv4 route through the gateway, separate admin and
+  future agent/runner users, and host-specific disk identity. Do not copy
+  old runner authentication tokens or cloud/workstation secrets to sisy.
+  Never repartition sisy without explicit confirmation of the target and
+  backup/recovery readiness; use normal remote rebuilds after installation.

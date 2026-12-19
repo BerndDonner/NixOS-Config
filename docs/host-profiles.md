@@ -1,6 +1,6 @@
 # Shared host profiles
 
-All three hosts use the same locked stable Nixpkgs and Home Manager inputs
+All four hosts use the same locked stable Nixpkgs and Home Manager inputs
 (NixOS 26.11), and the same unstable input for selected packages. Their
 `system.stateVersion` and `home.stateVersion` remain host-specific.
 
@@ -15,8 +15,10 @@ All three hosts use the same locked stable Nixpkgs and Home Manager inputs
   encrypted vault settings.
 - `modules/nixos/server.nix`: base plus UTC and SSH public-key-only access.
   Cloud imports its own Forgejo stack, GRUB, DHCP, storage, `bleau` user
-  and administrative access policy. No desktop, local VPN, or workstation
-  vault setup is imported.
+  and administrative access policy. Sisy imports its own static Contabo
+  networking, GRUB/Btrfs storage and administrative `bernd` user. It starts
+  without Forgejo, Docker or agent services. No desktop, local VPN, or
+  workstation vault setup is imported by either server.
 
 ## Home Manager
 
@@ -26,6 +28,8 @@ All three hosts use the same locked stable Nixpkgs and Home Manager inputs
   Service credentials and the personal Codex configuration.
 - Cloud imports the base without desktop credentials or personal SSH keys.
   Its existing administration endpoint is `ssh bleau@ssh.the-darkroom.org`.
+- Sisy also imports the base without desktop credentials; see
+  [Sisy installation](sisy-installation.md).
 
 Role imports preserve the distinct user names, authorized keys, hostnames,
 bootloaders, data storage, service settings and secrets. Changes in a shared
@@ -39,9 +43,9 @@ file, bc, gdu, bottom, lazygit, curl, wget, w3m, rsync, rclone, compression
 tools, age, SOPS and network/system diagnostics. Home Manager manages bat
 and fzf for the interactive users. GUI/editor-specific clipboard utilities,
 local filesystem/firmware and hardware tools remain in the workstation
-profile. Installing the age and SOPS binaries on cloud does not create an
+profile. Installing the age and SOPS binaries on cloud or sisy does not create an
 age identity or grant access to any workstation secret.
 
 Mitos has a common Nix/Python/Bash/Markdown language-tool environment on
-all three machines. The expanded workstation toolchain remains opt-in via
+all four machines. The expanded workstation toolchain remains opt-in via
 `donner.mitos.developmentTools`. No package input or pin is changed.
