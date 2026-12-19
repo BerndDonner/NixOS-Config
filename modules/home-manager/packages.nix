@@ -1,10 +1,14 @@
-{ config, pkgs, lib, inputs, ... }:
+{ osConfig, pkgs, ... }:
 
 {
   home.packages =
-    # Install plain Firefox only on hosts without a configured Firefox module.
-    lib.optional (!config.programs.firefox.enable) pkgs.firefox
-    ++ (with pkgs; [
+    (with pkgs; [
+      # Both use unstable Blender; only NVIDIA workstations need CUDA.
+      (if osConfig.hardware.nvidia.enabled then
+        unstable.blender.override { cudaSupport = true; }
+      else
+        unstable.blender
+      )
       (google-chrome.override {
         commandLineArgs = "--password-store=gnome-libsecret";
       })

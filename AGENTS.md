@@ -4,7 +4,14 @@
   Forgejo server cloud and the Contabo agent/build server sisy. Preserve the
   workstation/server split. Do not change
   `system.stateVersion`, database major version or SSH access as part of routine
-  modernization. Never run disko on cloud. For a deliberate initial
+  modernization. Put shared workstation and server settings in the
+  respective role modules, not in duplicated host files. Select GPU-specific
+  application variants from the hardware driver configuration (not a hostname).
+  Keep each host's existing state versions, network/boot identity, private
+  secrets and service data. Before cross-host deployments, verify the local
+  checkout includes the relevant pushed commits; rebuilding one machine never
+  updates another machine by itself.
+  Never run disko on cloud. For a deliberate initial
   provisioning of sisy, follow docs/sisy-installation.md; do not run disko on
   an installed host during routine updates.
 - SOPS-encrypted dotenv files in `secrets/` may be committed. Never print their

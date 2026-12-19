@@ -89,8 +89,9 @@ preferences are set via Home Manager's Firefox policy:
 The policy applies to all profiles; Home Manager neither creates a
 managed profile nor replaces the existing profile files. The preferences are locked
 to make the configuration reproducible. Firefox may display the
-"managed by your organization" notice as a result. Kitty retains the
-ordinary, unmodified Firefox package.
+"managed by your organization" notice as a result. Kitty uses the same
+Home Manager Firefox module and legacy profile location, without these
+NVIDIA-specific preferences.
 
 With `hardware.nvidia.videoAcceleration = false`, NixOS no longer adds
 the NVIDIA-specific VA-API translation driver to its graphics packages.

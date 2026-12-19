@@ -4,9 +4,7 @@
 {
   imports = [
     ../../modules/nixos/workstation.nix
-    ../../modules/nixos/initrd-ssh-unlock.nix
     ./hardware-configuration.nix
-    ./vault.nix
   ];
 
   networking.hostName = "tracy";

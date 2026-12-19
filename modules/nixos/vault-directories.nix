@@ -37,10 +37,11 @@
     '';
   };
 
-  # On kitty, the first boot must initialize /secrets/nm before
+  # A workstation using NetworkManager must initialize /secrets/nm before
   # NetworkManager tries to load its system connection profiles.
   systemd.services.NetworkManager = lib.mkIf config.networking.networkmanager.enable {
     requires = [ "vault-directories.service" ];
     after = [ "vault-directories.service" ];
+    unitConfig.RequiresMountsFor = [ "/secrets/nm" ];
   };
 }

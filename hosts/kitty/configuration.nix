@@ -4,14 +4,9 @@
 {
   imports = [
     ../../modules/nixos/workstation.nix
-    ../../modules/nixos/initrd-ssh-unlock.nix
     ./hardware-configuration.nix
     ./networking.nix
-    ./vault.nix
   ];
-
-  # Separate EFI partition on the NixOS SSD.
-  boot.supportedFilesystems.exfat = true;
 
   # Hibernate (swap partition).
   boot.resumeDevice = "/dev/disk/by-uuid/c4072834-5654-415d-a8af-95e8e160dc5b";
@@ -23,7 +18,6 @@
   networking.hostName = "kitty";
 
   hardware.bluetooth.enable = true;
-  users.users.bernd.extraGroups = [ "networkmanager" ];
 
   # Framework EC utility, e.g. for adjusting the battery charge limit.
   environment.systemPackages = with pkgs; [

@@ -6,8 +6,6 @@
 
   networking.networkmanager = {
     enable = true;
-    # Keep ad-hoc Wi-Fi profiles in the encrypted vault.
-    settings.keyfile.path = "/secrets/nm";
 
     ensureProfiles = {
       environmentFiles = [ "/secrets/wireguard/sauron.env" ];
@@ -47,10 +45,6 @@
       };
     };
   };
-
-  systemd.services.NetworkManager.unitConfig.RequiresMountsFor = [
-    "/secrets/nm"
-  ];
 
   # Only the profile generator depends on the VPN keys, not NetworkManager.
   systemd.services.NetworkManager-ensure-profiles = {
