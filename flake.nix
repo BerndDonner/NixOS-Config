@@ -148,141 +148,56 @@
         enginePatches = [ ];
       };
 
+
+      # One constructor for every managed host. Select the role once;
+      # do not duplicate the Home Manager wiring or role overlays.
+      mkHost =
+        {
+          name,
+          user,
+          server ? false,
+        }:
+        nixpkgs.lib.nixosSystem {
+          system = "x86_64-linux";
+
+          modules =
+            [ (./hosts + "/${name}/configuration.nix") ]
+            ++ nixpkgs.lib.optionals server [
+              inputs.sops-nix.nixosModules.sops
+              disko.nixosModules.disko
+              (./hosts + "/${name}/disko.nix")
+            ]
+            ++ [
+              home-manager.nixosModules.home-manager
+              ({
+                nixpkgs.overlays =
+                  [ overlayUnstable ]
+                  ++ nixpkgs.lib.optionals (!server) [
+                    overlayCodex
+                    overlayPygameAvx2
+                    overlayContext
+                  ];
+
+                home-manager.useGlobalPkgs = true;
+                home-manager.useUserPackages = true;
+                home-manager.extraSpecialArgs = { inherit inputs; };
+                home-manager.users.${user} = import (./hosts + "/${name}/home.nix");
+              } // nixpkgs.lib.optionalAttrs server {
+                donner.server.adminUser = user;
+              })
+            ];
+        };
+
     in
     {
       # -----------------------------------------------------------------------
       # NixOS hosts
       # -----------------------------------------------------------------------
       nixosConfigurations = {
-        # ---------------------------------------------------------------------
-        # kitty
-        # ---------------------------------------------------------------------
-        kitty = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-
-          modules = [
-            ./hosts/kitty/configuration.nix
-
-            home-manager.nixosModules.home-manager
-
-            {
-              nixpkgs.overlays = [
-                overlayUnstable
-                overlayCodex
-                overlayPygameAvx2
-                overlayContext
-              ];
-
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-
-              home-manager.extraSpecialArgs = {
-                inherit inputs;
-              };
-
-              home-manager.users.bernd =
-                import ./hosts/kitty/home.nix;
-            }
-          ];
-        };
-
-        # ---------------------------------------------------------------------
-        # tracy
-        # ---------------------------------------------------------------------
-        tracy = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-
-          modules = [
-            ./hosts/tracy/configuration.nix
-            home-manager.nixosModules.home-manager
-
-            {
-              nixpkgs.overlays = [
-                overlayUnstable
-                overlayCodex
-                overlayPygameAvx2
-                overlayContext
-              ];
-
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-
-              home-manager.extraSpecialArgs = {
-                inherit inputs;
-              };
-
-              home-manager.users.bernd =
-                import ./hosts/tracy/home.nix;
-            }
-          ];
-        };
-
-        # ---------------------------------------------------------------------
-        # cloud
-        #
-        # NixOS 26.11, CLI/server system.
-        # ---------------------------------------------------------------------
-        cloud = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-
-          modules = [
-            ./hosts/cloud/configuration.nix
-            inputs.sops-nix.nixosModules.sops
-
-            disko.nixosModules.disko
-            ./hosts/cloud/disko.nix
-
-            home-manager.nixosModules.home-manager
-
-            {
-              nixpkgs.overlays = [
-                overlayUnstable
-              ];
-
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-
-              home-manager.extraSpecialArgs = {
-                inherit inputs;
-              };
-
-              home-manager.users.bleau =
-                import ./hosts/cloud/home.nix;
-            }
-          ];
-        };
-
-        # ---------------------------------------------------------------------
-        # sisy
-        # NixOS 26.11, Contabo agent and build server (initial base only).
-        # ---------------------------------------------------------------------
-        sisy = nixpkgs.lib.nixosSystem {
-          system = "x86_64-linux";
-
-          modules = [
-            ./hosts/sisy/configuration.nix
-            inputs.sops-nix.nixosModules.sops
-
-            disko.nixosModules.disko
-            ./hosts/sisy/disko.nix
-
-            home-manager.nixosModules.home-manager
-            {
-              nixpkgs.overlays = [
-                overlayUnstable
-              ];
-
-              home-manager.useGlobalPkgs = true;
-              home-manager.useUserPackages = true;
-
-              home-manager.extraSpecialArgs = {
-                inherit inputs;
-              };
-              home-manager.users.bernd =
-                import ./hosts/sisy/home.nix;
-            }
-          ];
-        };
+        kitty = mkHost { name = "kitty"; user = "bernd"; };
+        tracy = mkHost { name = "tracy"; user = "bernd"; };
+        cloud = mkHost { name = "cloud"; user = "bleau"; server = true; };
+        sisy = mkHost { name = "sisy"; user = "bernd"; server = true; };
       };
 
       # -----------------------------------------------------------------------
