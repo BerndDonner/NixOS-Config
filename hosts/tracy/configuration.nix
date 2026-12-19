@@ -27,9 +27,6 @@
     "nvidia_drm"
   ];
 
-  # Retain this until automatic GBM backend selection is tested on tracy.
-  environment.variables.GBM_BACKEND = "nvidia-drm";
-
   hardware.nvidia = {
     # NixOS also sets fbdev automatically when modesetting is enabled.
     modesetting.enable = true;

@@ -22,8 +22,8 @@ for Plasma and the console. On tracy, `services.xserver.videoDrivers =
 [ "nvidia" ]` must also remain: the NixOS NVIDIA module uses it to enable
 the driver even under Wayland. The pinned module would otherwise stop
 adding `nvidia`, `nvidia_modeset` and `nvidia_drm` to `boot.kernelModules`
-when Xorg is disabled, so tracy now lists them explicitly. The existing
-GBM override, DRM modesetting and CUDA configuration are retained.
+when Xorg is disabled, so tracy lists them explicitly. DRM modesetting
+and CUDA configuration are retained.
 Font directories with the historical `X11/fonts` name are left intact
 for ConTeXt and other font consumers.
 
@@ -35,9 +35,14 @@ obsolete PAT parameter and unused DDC/CI override are removed. The
 legacy VA-API-to-VDPAU translation package and duplicate CUDA toolkit
 installation are also removed.
 
-Keep the existing GBM override until automatic backend selection is
-tested separately. The Firefox VA-API workaround is replaced with native
-Vulkan Video (see below).
+Remove the global `GBM_BACKEND=nvidia-drm` override separately from the
+26.11 upgrade and Firefox Vulkan Video migration. Verify automatic GBM
+backend selection by rebooting, confirming a working Plasma Wayland
+session and checking KWin in `nvidia-smi`. In a new login,
+`printenv GBM_BACKEND` should have no output. Recheck Firefox hardware
+video decoding and XWayland applications. If graphical login fails,
+boot the previous NixOS generation from systemd-boot. The Firefox
+VA-API workaround is replaced with native Vulkan Video (see below).
 
 Test kitty first, then tracy. Before activating tracy, verify the
 resolved configuration (the module list should include all three
