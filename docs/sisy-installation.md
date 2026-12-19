@@ -95,9 +95,63 @@ Expect hostname sisy, the IPv4 gateway and subnet route both via
 passwordless admin sudo. Verify another SSH login in a second session
 before closing the first. Reboot once and repeat the checks.
 
-Routine deployment from the configuration checkout (never rerun Disko):
+## SSH alias and SOPS provisioning
 
-    nixos-rebuild switch --flake .#sisy --target-host bernd@38.242.212.82 --sudo
+The workstation Home Manager profile provides `ssh sisy` and also matches
+the persistent IPv4 address, deliberately excluding both from the Tabby
+bootstrap fallback. Its dedicated known-hosts file is generated from
+`hosts/sisy/ssh_host_ed25519_key.pub`, the server's public host key.
+Compare the fingerprint to the independently verified server key on any
+reinstallation before accepting a replacement.
+
+The private admin key remains under /secrets on kitty/tracy; the server
+has only its public authorized key. Generate sisy's own SOPS age identity
+once, as root on sisy (never overwrite an existing identity):
+
+    sudo install -d -m 0700 /var/lib/sops-nix
+    sudo sh -c 'umask 077; test -e /var/lib/sops-nix/key.txt || age-keygen -o /var/lib/sops-nix/key.txt'
+    sudo age-keygen -y /var/lib/sops-nix/key.txt
+
+Only the public recipient is committed to .sops.yaml. The corresponding
+rule covers secrets/sisy-*.sops.env and no other secrets. Do not run
+updatekeys on existing desktop or cloud files for sisy. No private age
+key is copied to or stored in the repository or Nix store.
+
+After applying the SSH/SOPS integration commit on kitty or tracy, rebuild
+the local workstation configuration to activate the alias:
+
+    sudo nixos-rebuild switch --flake ".#$(hostname -s)"
+    ssh -G sisy | grep -E '^(user |hostname |identityfile |hostkeyalias |stricthostkeychecking |userknownhostsfile )'
+    ssh sisy 'hostname; sudo -n true'
+
+Expect the desktop admin identity, hostkeyalias sisy, the dedicated
+known_hosts_sisy file and strict host-key checking. The other workstation
+will receive the alias on its next rebuild.
+
+Before any actual service credential is created, prove that the local
+SOPS rule and the remote private key work with a harmless dummy document:
+run in the repository root on either workstation:
+
+    (
+      set -o pipefail
+      printf '%s\n' SISY_SOPS_TEST=ok |
+        sops encrypt --filename-override secrets/sisy-bootstrap-test.sops.env \
+          --input-type dotenv --output-type dotenv |
+        ssh -T sisy 'sudo -n env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt sops decrypt --input-type dotenv --output-type dotenv | grep -qx SISY_SOPS_TEST=ok'
+    ) && echo "Sisy SOPS recipient verified"
+
+This test writes no private credentials and does not add a dummy secret to
+the repository. It validates recipient selection and decryption, not the
+sops-nix activation path for a particular service. The latter is verified
+when the first real service-specific secret is declared.
+
+## Routine deployment
+
+From the configuration checkout (never rerun Disko):
+
+    nix build --no-link .#nixosConfigurations.sisy.config.system.build.toplevel
+    nixos-rebuild switch --flake .#sisy --target-host bernd@sisy --sudo
+    ssh sisy 'hostname; nixos-version; readlink -f /run/current-system; systemctl --failed; sudo -n true'
 
 A kernel change is followed by a deliberate reboot. Keep the previous
 boot generation available. The new user and service state is independent

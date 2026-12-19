@@ -261,6 +261,7 @@
 
           modules = [
             ./hosts/sisy/configuration.nix
+            inputs.sops-nix.nixosModules.sops
 
             disko.nixosModules.disko
             ./hosts/sisy/disko.nix

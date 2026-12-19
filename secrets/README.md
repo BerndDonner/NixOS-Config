@@ -18,7 +18,7 @@ nix develop
 
 werden die benötigten Secrets automatisch aus genau der `NixOS-Config`-Revision geladen, die das Projekt in seinem `flake.lock` gepinnt hat.
 
-Bei DevShells existieren die entschlüsselten Werte nur als Umgebungsvariablen der Shell und ihrer Kindprozesse. Auf cloud entschlüsselt sops-nix ausschließlich die benötigten Service-Secrets in root-geschützte Dateien unter /run/secrets; der Upload-Dienst erhält sie über systemd-Credentials. Klartext-Secrets werden nicht in den Nix-Store geschrieben.
+Bei DevShells existieren die entschlüsselten Werte nur als Umgebungsvariablen der Shell und ihrer Kindprozesse. Auf cloud und sisy entschlüsselt sops-nix ausschließlich die benötigten Service-Secrets in root-geschützte Dateien unter /run/secrets; der Upload-Dienst auf cloud erhält sie über systemd-Credentials. Klartext-Secrets werden nicht in den Nix-Store geschrieben.
 
 Für die Backup-Verwaltung auf kitty und tracy: `nix develop .#darkroom-backup`. Die Shell zeigt die verfügbaren Schritte an. Details zur Server-Architektur und Fehlerbehebung stehen in [AGENTS.md](../AGENTS.md).
 
@@ -443,6 +443,21 @@ Insbesondere gilt:
 - `git diff` vor einem Commit kontrollieren
 
 Die Dateinamen und Namen der Umgebungsvariablen sind nicht als geheim zu betrachten.
+
+---
+
+## Server-Recipient für sisy
+
+Sisy verwendet einen eigenen age-Key unter `/var/lib/sops-nix/key.txt`
+analog zu cloud. Die `sisy-*.sops.env`-Regel in `.sops.yaml` enthält nur
+die beiden Workstations und sisy. Für bestehende Desktop- oder Cloud-Secrets
+wird sisy nicht als Recipient hinzugefügt. Neue Dienst-Secrets für Agenten
+werden ausdrücklich als `sisy-...` angelegt und nur über sops-nix
+an die zuständigen Dienste übergeben. Die Maschine erhält niemals die
+persönliche age-Identität von kitty oder tracy.
+
+Siehe [Sisy installation](../docs/sisy-installation.md) für den Test mit
+einem harmlosen Dummy-Dokument.
 
 ---
 

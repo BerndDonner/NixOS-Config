@@ -1,7 +1,8 @@
 # NixOS-Config maintenance
 
 - This is a shared declarative configuration for kitty, tracy, the headless
-  Forgejo server cloud and the Contabo agent/build server sisy. Preserve the workstation/server split. Do not change
+  Forgejo server cloud and the Contabo agent/build server sisy. Preserve the
+  workstation/server split. Do not change
   `system.stateVersion`, database major version or SSH access as part of routine
   modernization. Never run disko on cloud. For a deliberate initial
   provisioning of sisy, follow docs/sisy-installation.md; do not run disko on
@@ -11,9 +12,11 @@
   request credentials in chat. `.sops.yaml` defines public recipients: cloud
   receives only `cloud-*` service secrets except the explicitly workstation-only
   restore key. Client identities stay under `/secrets/sops/age/keys.txt`; cloud
-  has its own identity in `/var/lib/sops-nix/key.txt`. Do not regenerate keys
-  without checking existing encrypted data. Verify new recipients using a dummy
-  document before changing keys. sops-nix is imported only on cloud.
+  and sisy each have an independent identity in `/var/lib/sops-nix/key.txt`.
+  Sisy receives only `sisy-*` service secrets. Existing workstation and cloud
+  secrets must not be re-encrypted for sisy. Do not regenerate keys without
+  checking existing encrypted data. Verify new recipients using a dummy
+  document before changing keys. sops-nix is imported only on the servers.
 - On cloud, `forgejo-offsite-backup.timer` runs daily at 03:50 UTC. The root
   coordinator starts the prepare worker (Forgejo account, local Unix-socket
   PostgreSQL dump) and then upload worker (dedicated account, systemd credential
@@ -73,3 +76,9 @@
   old runner authentication tokens or cloud/workstation secrets to sisy.
   Never repartition sisy without explicit confirmation of the target and
   backup/recovery readiness; use normal remote rebuilds after installation.
+  The workstation SSH alias `sisy` (and its static IPv4 address) uses a
+  dedicated pinned public host key and the existing desktop admin identity,
+  not the ephemeral Tabby key. Verify any host-key change independently.
+  Deploy from kitty/tracy via
+  `nixos-rebuild switch --flake .#sisy --target-host bernd@sisy --sudo`.
+  See docs/sisy-installation.md for the SOPS and deployment smoke tests.

@@ -18,7 +18,9 @@ All four hosts use the same locked stable Nixpkgs and Home Manager inputs
   and administrative access policy. Sisy imports its own static Contabo
   networking, GRUB/Btrfs storage and administrative `bernd` user. It starts
   without Forgejo, Docker or agent services. No desktop, local VPN, or
-  workstation vault setup is imported by either server.
+  workstation vault setup is imported by either server. Both servers
+  import sops-nix with independent local age identities and service-specific
+  recipient rules.
 
 ## Home Manager
 
@@ -28,7 +30,9 @@ All four hosts use the same locked stable Nixpkgs and Home Manager inputs
   Service credentials and the personal Codex configuration.
 - Cloud imports the base without desktop credentials or personal SSH keys.
   Its existing administration endpoint is `ssh bleau@ssh.the-darkroom.org`.
-- Sisy also imports the base without desktop credentials; see
+- Sisy also imports the base without desktop credentials. The workstations
+  provide a persistent SSH alias `sisy` with its pinned public host key and
+  reuse the existing admin identity through the local vault symlink. See
   [Sisy installation](sisy-installation.md).
 
 Role imports preserve the distinct user names, authorized keys, hostnames,

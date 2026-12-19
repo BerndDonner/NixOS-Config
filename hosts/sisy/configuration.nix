@@ -5,6 +5,7 @@
     ../../modules/nixos/server.nix
     ./hardware-configuration.nix
     ./networking.nix
+    ./secrets.nix
   ];
 
   networking.hostName = "sisy";
