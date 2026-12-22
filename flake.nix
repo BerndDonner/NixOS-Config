@@ -90,9 +90,15 @@
           overlays.tio-fork
         ];
       };
+      nixosConfs = import ./hosts { inherit inputs overlays; };
     in
     {
-      nixosConfigurations = import ./hosts { inherit inputs overlays; };
+      nixosConfigurations = nixosConfs;
+
+      apps.${system}.smoke-test = import ./lib/config-smoke-test.nix {
+        inherit pkgs;
+        hosts = builtins.attrNames nixosConfs;
+      };
 
       packages.${system} = import ./pkgs { inherit inputs pkgs; };
 
