@@ -22,7 +22,12 @@
       stm32cubemx
       kicad
       ngspice
-      obs-studio
+      # NVENC probe needs the NVIDIA driver runpath (nixpkgs #593181).
+      (if osConfig.hardware.nvidia.enabled then
+        obs-studio.override { cudaSupport = true; }
+      else
+        obs-studio
+      )
       xournalpp
       inkscape
       rustc

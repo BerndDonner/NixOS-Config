@@ -42,7 +42,10 @@ for servers; it does not run Disko or modify storage.
 - Both workstations use a common Firefox module and existing profile path.
   The NVIDIA-specific Vulkan Video preferences are set only if the
   NVIDIA driver is enabled. Both use unstable Blender; only the NVIDIA
-  workstation uses its CUDA variant. Neither choice depends on hostname.
+  workstation uses its CUDA variant. OBS likewise enables its CUDA support
+  only when the NVIDIA driver is enabled, so its NVENC probe can find the
+  driver libraries (nixpkgs issue #593181). These choices do not depend on
+  hostname.
 - Both VPSes import the base without desktop credentials or personal SSH
   keys. Cloud's existing administration endpoint is
   `ssh bleau@ssh.the-darkroom.org`. The workstation SSH alias `sisy`
