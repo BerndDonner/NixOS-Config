@@ -15,9 +15,6 @@ let
     codex = final.unstable.callPackage ../pkgs/codex/codex.nix { };
   };
 
-  overlayPygameAvx2 =
-    import ./pygame-avx2.nix;
-
   # One source and package builder for both variants. They differ
   # only in their local patch stack and version marker.
   # The external filter/Vim modules are fixed by a separate flake input.
@@ -47,7 +44,6 @@ in
 {
   unstable = overlayUnstable;
   codex = overlayCodex;
-  pygame-avx2 = overlayPygameAvx2;
   context = overlayContext;
   tio-fork = overlayTioFork;
 }

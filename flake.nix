@@ -85,7 +85,6 @@
         overlays = [
           overlays.unstable
           overlays.codex
-          overlays.pygame-avx2
           overlays.context
           overlays.tio-fork
         ];

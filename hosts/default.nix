@@ -28,7 +28,6 @@ let
               [ overlays.unstable ]
               ++ nixpkgs.lib.optionals (!server) [
                 overlays.codex
-                overlays.pygame-avx2
                 overlays.context
               ];
 
