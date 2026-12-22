@@ -44,8 +44,12 @@ modified.
    (creating a tracking branch if needed) and integrate by fast-forward
    only. A clean checkout on another branch is deliberately left on the
    maintenance branch after synchronization; its other branch is untouched.
-4. Push only the chosen branch, without force, including any previous
-   unpushed commits. Git hooks and normal SSH authentication still apply.
+4. Push only if the chosen branch is ahead of the fetched tracking ref.
+   If both are already at the same commit, no push is needed, including
+   after a fast-forward from a read-only mirror. Push only the chosen branch,
+   without force. Git hooks and normal SSH authentication still apply.
+   This synchronizes against the selected fetch remote, not a separate
+   repository configured as a replication destination via pushurl.
 
 Tracked changes are always a blocker. Untracked files are also a blocker
 unless `--allow-untracked` is explicitly given after review. Git refuses

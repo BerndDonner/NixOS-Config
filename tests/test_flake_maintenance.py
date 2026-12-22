@@ -95,6 +95,29 @@ class MaintenanceTests(unittest.TestCase):
         self.cli("sync")
         self.assertEqual(self.git(repo, "rev-parse", "HEAD"), new)
 
+    def test_up_to_date_read_only_remote_needs_no_push(self):
+        repo, _ = self.checkout()
+        self.git(repo, "config", "remote.origin.receivepack", "false")
+        self.assertIn("no push needed", self.cli("sync"))
+
+    def test_fast_forward_read_only_remote_needs_no_push(self):
+        repo, remote = self.checkout()
+        other = self.other(remote)
+        new = self.commit(other, "upstream")
+        self.git(other, "push")
+        self.git(repo, "config", "remote.origin.receivepack", "false")
+        self.assertIn("no push needed", self.cli("sync"))
+        self.assertEqual(self.git(repo, "rev-parse", "HEAD"), new)
+
+    def test_unpublished_commits_on_read_only_remote_are_error(self):
+        repo, remote = self.checkout()
+        old = self.git(remote, "rev-parse", "master")
+        new = self.commit(repo, "local")
+        self.git(repo, "config", "remote.origin.receivepack", "false")
+        self.assertIn("git push failed", self.cli("sync", code=1))
+        self.assertEqual(self.git(repo, "rev-parse", "HEAD"), new)
+        self.assertEqual(self.git(remote, "rev-parse", "master"), old)
+
     def test_push_local_commit(self):
         repo, remote = self.checkout()
         new = self.commit(repo, "local")

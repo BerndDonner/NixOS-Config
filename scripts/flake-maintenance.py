@@ -251,12 +251,17 @@ def sync_one(repo, allow_untracked, dry_run):
     git(repo, "-c", "submodule.recurse=false", "merge", "--ff-only",
         "--no-overwrite-ignore", remote_ref, live=True)
     ensure_clean(repo, allow_untracked)
-    # Explicit destination: do not push other local branches, tags or submodules.
     if output(repo, "symbolic-ref", "--quiet", "HEAD") != local_ref:
         raise Skip("current branch changed unexpectedly")
+    ahead, behind = divergence(repo, "HEAD", remote_ref)
+    if behind:
+        raise Skip(f"{branch} changed relative to the tracking ref; fetch and review")
+    if not ahead:
+        return "OK", f"{branch} synchronized with {remote}/{branch} (no push needed)"
+    # Explicit destination: do not push other local branches, tags or submodules.
     git(repo, "push", "--no-follow-tags", "--recurse-submodules=no",
         "--", remote, f"HEAD:{local_ref}", live=True)
-    return "OK", f"{branch} synchronized with {remote}/{branch}"
+    return "OK", f"{branch} synchronized with {remote}/{branch} (pushed {ahead} commit(s))"
 
 
 def display(path, root):
