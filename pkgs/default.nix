@@ -33,13 +33,7 @@ in
   codex = pkgs.codex;
 
   tio-fork = pkgs.tio-fork;
-  flake-maintenance = pkgs.writeShellApplication {
-    name = "flake-maintenance";
-    runtimeInputs = [ pkgs.git pkgs.openssh ];
-    text = ''
-      exec ${pkgs.python3}/bin/python3 ${../scripts/flake-maintenance.py} "$@"
-    '';
-  };
+  flake-maintenance = pkgs.callPackage ./flake-maintenance.nix { };
 
   devflake-update = import ../lib/devflake-update.nix { inherit pkgs; };
 }

@@ -3,7 +3,17 @@
 The maintenance tool operates on local checkouts. Discovery and Git synchronization
 are separate from pin updates, smoke tests and explicit commits.
 
-From any working directory:
+On kitty and tracy, the Home Manager desktop configuration installs the
+same package as the flake output. After activating that configuration,
+run the CLI directly:
+
+```bash
+flake-maintenance scan ~/GitHub
+flake-maintenance sync ~/GitHub --dry-run
+```
+
+Before activation, or on other machines, use the flake output from any
+working directory:
 
 ```bash
 nix run --no-update-lock-file ~/GitHub/NixOS-Config#flake-maintenance -- scan ~/GitHub

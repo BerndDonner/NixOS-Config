@@ -707,7 +707,7 @@ def maintenance(args, root, repos, bare, flakes):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(prog="flake-maintenance", description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     scan_parser = sub.add_parser("scan", help="discover repositories and flakes (read-only)")
     scan_parser.add_argument("root", nargs="?", type=Path, default=Path.cwd())

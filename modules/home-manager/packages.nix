@@ -16,6 +16,7 @@
         commandLineArgs = "--password-store=gnome-libsecret";
       })
       magic-wormhole
+      (callPackage ../../pkgs/flake-maintenance.nix { })
       qtcreator
       processing
       stm32cubemx
