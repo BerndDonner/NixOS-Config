@@ -170,7 +170,10 @@ def scan(root, repos, bare, flakes, as_json):
 
 
 def ensure_clean(repo, allow_untracked):
-    for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD",
+    # REBASE_HEAD may survive a successful conflict-resolution rebase.
+    # The rebase state directories (and detached HEAD / dirty index) are
+    # authoritative blockers; never delete a pseudo-ref here.
+    for name in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD",
                  "rebase-merge", "rebase-apply", "sequencer", "BISECT_START"):
         path = Path(git(repo, "rev-parse", "--git-path", name))
         if (repo / path).exists():

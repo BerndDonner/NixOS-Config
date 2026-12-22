@@ -180,6 +180,32 @@ class MaintenanceTests(unittest.TestCase):
         self.git(repo, "switch", "--detach")
         self.assertIn("detached or unborn HEAD", self.cli("sync", code=1))
 
+    def test_stale_rebase_head_does_not_block_clean_checkout(self):
+        repo, _ = self.checkout()
+        self.git(repo, "update-ref", "REBASE_HEAD", "HEAD")
+        self.cli("sync")
+
+    def test_active_rebase_still_blocks_sync(self):
+        for backend in ("--merge", "--apply"):
+            with self.subTest(backend=backend):
+                repo, _ = self.checkout(name=backend.removeprefix("--"))
+                self.git(repo, "switch", "-c", "topic")
+                self.commit(repo, "flake.nix", "topic")
+                self.git(repo, "switch", "master")
+                self.commit(repo, "flake.nix", "master")
+                self.git(repo, "switch", "topic")
+                result = subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=Test",
+                     "-c", "user.email=test@example.invalid", "rebase", backend, "master"],
+                    text=True, capture_output=True,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                state_dir = "rebase-merge" if backend == "--merge" else "rebase-apply"
+                self.assertTrue((repo / ".git" / state_dir).is_dir())
+                self.assertIn(f"Git operation in progress ({state_dir})", self.cli("sync", code=1))
+                self.assertTrue((repo / ".git" / state_dir).is_dir())
+                self.git(repo, "rebase", "--abort")
+
     def test_ignored_file_not_overwritten(self):
         repo, remote = self.checkout()
         self.commit(repo, ".gitignore", "local-data\n")

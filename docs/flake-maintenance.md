@@ -35,6 +35,9 @@ synchronized separately. A containing checkout outside the root is never
 modified.
 
 1. Check for local edits, in-progress Git operations and a normal HEAD.
+   A stale `REBASE_HEAD` alone does not block a clean checkout: Git may leave
+   it after a successful rebase. Active rebase state directories still block
+   synchronization; no pseudo-refs are explicitly removed by the tool.
 2. Select `origin`, or the sole configured remote. Ask that remote which
    of `master`/`main` exists; prefer its HEAD if it names one of them.
    Ambiguity or a mismatched/missing upstream on an existing target branch
