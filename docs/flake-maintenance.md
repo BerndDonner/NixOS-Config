@@ -1,7 +1,7 @@
 # Flake maintenance
 
-The maintenance tool operates on local checkouts. Phase 1 provides discovery
-and Git synchronization, without changing any flake pins or running apps.
+The maintenance tool operates on local checkouts. Discovery and Git synchronization
+are separate from pin updates, smoke tests and explicit commits.
 
 From any working directory:
 
@@ -73,12 +73,103 @@ or skipped checkout requiring attention (other repositories are still
 processed); 130 means interrupted. Bare repos and submodules are expected
 exclusions and do not by themselves cause a failure.
 
-## Next phases
+## Update, test, report, retry, commit
 
-Pin updates and tests are intentionally not part of this first implementation.
-A project-owned `nix run .#smoke-test` will be the common interface for testing
-each flake, including its real development shell and application workflows.
-The maintenance CLI will not contain project-specific test commands.
+Use the same canonical root for every command in a run. In the following
+examples the tool is invoked without a system rebuild:
+
+```bash
+fm() { nix run --no-update-lock-file ~/GitHub/NixOS-Config#flake-maintenance -- "$@"; }
+
+fm sync ~/GitHub
+fm update ~/GitHub --exclude NixOS-Bunny/repos/MCT-Lernpfad
+fm test ~/GitHub
+fm report ~/GitHub
+fm retry ~/GitHub
+fm commit ~/GitHub
+fm sync ~/GitHub
+```
+
+- `update` runs `nix flake update` in each selected flake directory. It
+  requires a clean master/main checkout whose HEAD agrees with its local
+  remote-tracking ref. Run sync first to refresh that ref. Both flake.nix
+  and flake.lock must be tracked; the tool never creates a new lockfile
+  for a previously unlocked flake. Updates include all flake inputs but
+  do not rewrite explicit tags, versions, or source hashes in flake.nix.
+- `test` calls only `nix run --no-update-lock-file .#smoke-test`. Missing or
+  failing smoke-test apps are failures, not silently replaced by generic
+  checks. The real user environment and shell hooks are used. Build-only
+  checks, deploy restrictions and actual test commands belong in the flake.
+  Unchanged pins are tested too. Without a journal, test starts a clean
+  test-only run; use `test ROOT --fresh` to explicitly start another one.
+- `report` displays the recorded results, changed/unchanged lockfiles, last
+  step duration and failure log paths; `report ROOT --json` emits the journal.
+  Report describes the recorded run, not a new verification of the tree.
+- `retry` repeats pending/failed updates, then pending/failed smoke tests.
+  A successful update is not repeated merely because its smoke test failed.
+  If one flake in a repository is updated again, all selected flakes in
+  that repository are retested. A normal failure does not block other
+  repositories. For a committed project fix on the same branch, use
+  `retry ROOT --accept-new-head` to adopt a descendant commit only if its
+  committed lockfiles and the journaled working lockfiles still match;
+  all selected tests in that checkout are invalidated and repeated.
+  Uncommitted fixes, changed pins and preflight blockers require manual
+  review. To retry a preflight blocker, finish/resolve outstanding pins
+  and start a new run (or use a separate root for that checkout).
+- `commit` is explicit and local. All selected flakes in a Git checkout
+  must have passed before any of its changed lockfiles are committed.
+  Only those lockfiles are committed; pre-existing index changes, new
+  untracked or tracked changes, changed lockfile bytes and changed HEAD
+  block the commit. Unchanged locks do not generate empty commits. Git
+  hooks and branch protection are not bypassed. Use sync separately to
+  publish commits. Commit can succeed for some repositories while others
+  remain failed; its exit status is nonzero if any blocker remains.
+- `all` runs sync, rediscovers flakes, updates, tests and reports, but
+  does not commit or push the **new** lockfile changes. Its initial sync
+  may push existing local commits exactly as a standalone sync would.
+  Checkouts that failed sync are not updated.
+
+`--exclude PATH` is repeatable and applies to initial selection in update,
+all and a fresh test. The path is relative to the selected root (absolute
+paths within root also work). Exclusion of a checkout also excludes
+nested flakes; exclusion of a single flake does not change how its owning
+repository is synchronized. Later commands reuse the recorded selection.
+A mirror/read-only checkout is not automatically detectable from Git
+URLs; exclude it from updates and optionally test its already-published
+pins with a separate root. No project names are encoded in the tool.
+
+### Shared configuration and published pins
+
+Local updates to an input repository's own lockfile are not automatically
+visible to dependent GitHub flakes. Update, test, commit and publish a
+shared config first if you intend to move all dependents to that revision.
+If the shared config is already current, exclude it from the bulk run.
+There is no automatic project-specific ordering or publication.
+
+### Safety and state
+
+The latest run for a root is recorded under
+`$XDG_STATE_HOME/flake-maintenance/` (default
+`~/.local/state/flake-maintenance/`). Each run has private log files and
+a JSON journal; these are not placed in a repository. The journal stores
+the branch, HEAD, before/current lockfile SHA-256 digests, statuses,
+durations and log paths. Tests run trusted repository code in the normal
+user context, so logs must be treated as potentially sensitive; smoke
+tests must not print secrets. The tool does not log the environment.
+Logs are not automatically uploaded or pruned.
+
+No implicit rollback or stash is performed. New runs are refused when
+the prior run still has uncommitted recorded lockfiles. Inspect diffs and
+either use the recorded results to test/commit, or explicitly resolve
+the modifications yourself. Interruption can leave a step RUNNING; retry
+only proceeds if the actual checkout still matches the recorded snapshot.
+Do not run concurrent maintenance with overlapping roots or edit the
+checkouts during execution. Per-root journal locking prevents concurrent
+journal writers, not other Git/Nix processes.
+
+Exit status 0 means the requested steps succeeded without blockers;
+1 means at least one failure, unfinished test (for report) or manual
+blocker; 130 means interrupted. Exclusions are not failures.
 
 Run the offline Git integration tests with:
 
