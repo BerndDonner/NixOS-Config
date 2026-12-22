@@ -18,6 +18,12 @@
   mkSecretShellHook =
     import ./secret-shell-hook.nix;
 
+  mkSmokeTest =
+    import ./smoke-test.nix;
+
+  mkArduinoSmokeTest =
+    import ./arduino-smoke-test.nix;
+
   mkArduinoDevShell = args:
     import ./arduino-develop.nix (
       { tioPackage = pkgs.tio-fork; } // args

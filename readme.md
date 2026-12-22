@@ -270,6 +270,8 @@ devflake-update
 **ConTeXt**: `extraPackages` permits adding Python (e.g. PyMuPDF) without
 `overrideAttrs`.
 
+Reusable local smoke-test apps are documented in [Smoke tests](docs/smoke-tests.md).
+
 **Arduino**: the shared shell uses the independently pinned
 [`yabu76/tio`](https://github.com/yabu76/tio/tree/master_this_fork)
 package instead of picocom/minicom. Update with `nix flake update tio-src` in
