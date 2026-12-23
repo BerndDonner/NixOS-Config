@@ -103,3 +103,11 @@
   Deploy from kitty/tracy via
   `nixos-rebuild switch --flake .#sisy --target-host bernd@sisy --sudo`.
   See docs/sisy-installation.md for the SOPS and deployment smoke tests.
+
+- Native Arduino VS Code shells add `mct-patch-serial-monitor` only when
+  `extraPackages` selects `pkgs.vscode`. Patch only matching glibc Serial
+  Monitor Node bindings with the pinned GCC runtime RPATH; do not set global
+  LD_LIBRARY_PATH or manage user-installed extensions in the Nix store. After
+  installing/updating the extension, close VS Code, rerun the patcher and
+  reopen it. The AArch64 code path is based on upstream Linux ARM64 binaries
+  but has not been tested with a real ARM64 VS Code/Arduino session.

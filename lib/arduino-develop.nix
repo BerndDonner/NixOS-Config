@@ -12,6 +12,11 @@
 }:
 
 let
+  # Existing MCT default shells request pkgs.vscode explicitly. Keep the CLI
+  # shell and FHS users unaffected; no change in consuming flakes is needed.
+  nativeVscode = pkgs.lib.any (p: pkgs.lib.getName p == "vscode" && toString p == toString pkgs.vscode) extraPackages;
+  serialMonitorFix = import ./serial-monitor-fix.nix { inherit pkgs; };
+
   secretHook = import ./secret-shell-hook.nix { inherit pkgs secretSets; };
 
   promptHook = import ./prompt-hook.nix { inherit symbol; };
@@ -31,7 +36,8 @@ pkgs.mkShell {
     arduino-cli             # command-line interface for sketches & board management
     avrdude                 # upload tool for AVR boards
     tioPackage              # pinned yabu76/tio fork from NixOS-Config
-  ] ++ extraPackages ++ [ (import ./devflake-update.nix { inherit pkgs; }) ];
+  ] ++ extraPackages ++ pkgs.lib.optional nativeVscode serialMonitorFix
+    ++ [ (import ./devflake-update.nix { inherit pkgs; }) ];
 
   shellHook = ''
     ${secretHook}
@@ -40,6 +46,11 @@ pkgs.mkShell {
     ${promptHook}
     ${updateWarningHook}
     echo "${message}"
+    ${pkgs.lib.optionalString nativeVscode ''
+      if ! mct-patch-serial-monitor; then
+        echo "WARNING: Serial Monitor patch failed; run mct-patch-serial-monitor before starting VS Code." >&2
+      fi
+    ''}
     ${extraShellHook}
   '';
 }
