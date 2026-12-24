@@ -14,6 +14,24 @@ of ready-to-use development shells. It prints the available commands and returns
 to the calling shell. Use the displayed named command to enter a shell.
 All definitions in `devshells/` share the central lockfile.
 
+The Arduino Maker Workshop extension can be developed in a clean upstream
+checkout without maintaining a separate Nix flake in that checkout:
+
+```bash
+cd ~/GitHub-Upstream/arduino-maker-workshop
+nix develop ~/GitHub/NixOS-Config#arduino-maker-workshop
+npm ci
+npm --prefix vue_webview ci
+code .
+```
+
+This shell uses Node.js 24 (matching the AMW VSIX build workflow) and native
+VS Code. The existing `Run Extension` launch configuration builds the extension
+and webview before opening an Extension Development Host. The central
+smoke test checks the local toolchain; it does not install npm dependencies,
+download test versions of VS Code, or run the upstream extension tests.
+Those tests may require additional NixOS-specific handling.
+
 NordVPN on kitty and tracy uses the NixOS module supplied by nixpkgs.
 See [NordVPN migration and verification](docs/nordvpn.md).
 

@@ -1,4 +1,4 @@
-# Evaluate the real host outputs and enter the two actual local DevShells.
+# Evaluate the real host outputs and enter the actual local DevShells.
 { pkgs, hosts }:
 
 let
@@ -29,6 +29,17 @@ let
     '' ];
   };
 
+  amwTest = mkSmokeTest {
+    inherit pkgs;
+    shell = "arduino-maker-workshop";
+    command = [ "bash" "-ec" ''
+      node -e 'if (process.versions.node.split(".")[0] !== "24") throw new Error("Expected Node.js 24")'
+      npm --version
+      pkg-config --modversion libusb-1.0 libudev
+      code --version
+    '' ];
+  };
+
   runner = pkgs.writeShellScript "nixos-config-smoke-test" ''
     set -euo pipefail
     for host in ${pkgs.lib.escapeShellArgs hosts}; do
@@ -38,6 +49,7 @@ let
     done
     ${contextTest.program}
     ${backupTest.program}
+    ${amwTest.program}
     echo "Smoke test passed (host derivations and DevShells)."
   '';
 in

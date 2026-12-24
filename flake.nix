@@ -82,6 +82,10 @@
       pkgs = import nixpkgs {
         inherit system;
 
+        # The named AMW extension development shell uses native VS Code.
+        # Do not enable all unfree packages for the root flake.
+        config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "vscode";
+
         overlays = [
           overlays.unstable
           overlays.codex
