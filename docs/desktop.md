@@ -121,6 +121,29 @@ dropped frames. The forced preferences are temporary workarounds until
 upstream enables and stabilizes the feature in release builds. Revisit
 them when Firefox and driver versions change.
 
+## Kdenlive video editing
+
+Both workstations install `pkgs.kdePackages.kdenlive` from the existing
+stable nixpkgs pin through the shared Home Manager package list. The pinned
+package uses FFmpeg and MLT with NVENC/NVDEC support and the driver runpath
+already present. Do not copy the OBS-specific CUDA override to Kdenlive,
+change `hardware.nvidia.videoAcceleration`, or enable CUDA globally.
+
+On tracy, select an NVENC render profile (for example H.264 with
+`h264_nvenc`), export a short clip and monitor the GPU while rendering:
+
+```bash
+nvidia-smi dmon -s u
+```
+
+The `enc` column should show activity. On kitty, an AMD VA-API render
+profile (such as `h264_vaapi`) can be tested if Kdenlive offers it and the
+installed graphics driver supports it. A CPU encoder remains available
+on both hosts. Hardware encoding does not imply GPU acceleration of all
+filters, transitions or compositing. Verify the actual encoding on each
+host before relying on it; no application-specific driver workaround is
+currently needed for Kdenlive.
+
 ## Kwi terminal
 
 Kwi is installed from our existing `nixpkgs-unstable` input, with no
