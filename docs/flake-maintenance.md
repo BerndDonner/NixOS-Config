@@ -8,8 +8,10 @@ same package as the flake output. After activating that configuration,
 run the CLI directly:
 
 ```bash
+flake-maintenance --help
 flake-maintenance scan ~/GitHub
 flake-maintenance sync ~/GitHub --dry-run
+flake-maintenance sync ~/GitHub --exclude NixOS-Bunny --dry-run
 ```
 
 Before activation, or on other machines, use the flake output from any
@@ -23,7 +25,25 @@ nix run --no-update-lock-file ~/GitHub/NixOS-Config#flake-maintenance -- sync ~/
 
 Alternatively run `python3 ~/GitHub/NixOS-Config/scripts/flake-maintenance.py`
 with the same arguments. No system rebuild or third-party Python packages
-are needed. The default root is the current working directory.
+are needed. The default root is the current working directory. The global
+`--help` lists all command-specific options, including the commands that
+accept them. Use `flake-maintenance COMMAND --help` for individual syntax.
+
+## SSH agent for a maintenance session
+
+To avoid repeated passphrase prompts during Git operations, start a Bash
+with a temporary SSH agent and load the desktop key for one hour:
+
+```bash
+ssh-agent bash
+ssh-add -t 1h ~/.ssh/bernds-desktop
+```
+
+Run the maintenance commands in this shell. The unencrypted key is held by
+the agent, not written to disk; after one hour it is removed from the agent.
+Run `ssh-add -t 1h ~/.ssh/bernds-desktop` again if the session lasts longer.
+Use `exit` to leave Bash and terminate its agent earlier. No change to the
+SSH configuration or persistent agent is required.
 
 ## Scan
 
@@ -39,10 +59,12 @@ are needed. The default root is the current working directory.
 
 ## Sync
 
-Processes all discovered checkouts under the selected root (not just those
+Processes all non-excluded checkouts under the selected root (not just those
 containing flakes), once each. Bare repositories and submodules are not
 synchronized separately. A containing checkout outside the root is never
-modified.
+modified. `--exclude PATH` skips matching checkouts (including nested
+checkouts) before any Git synchronization or dry-run preflight. Exclusions
+are reported as `EXCLUDED`, not as errors.
 
 1. Check for local edits, in-progress Git operations and a normal HEAD.
    A stale `REBASE_HEAD` alone does not block a clean checkout: Git may leave
@@ -91,13 +113,13 @@ examples the tool is invoked without a system rebuild:
 ```bash
 fm() { nix run --no-update-lock-file ~/GitHub/NixOS-Config#flake-maintenance -- "$@"; }
 
-fm sync ~/GitHub
-fm update ~/GitHub --exclude NixOS-Bunny/repos/MCT-Lernpfad
+fm sync ~/GitHub --exclude NixOS-Bunny
+fm update ~/GitHub --exclude NixOS-Bunny
 fm test ~/GitHub
 fm report ~/GitHub
 fm retry ~/GitHub
 fm commit ~/GitHub
-fm sync ~/GitHub
+fm sync ~/GitHub --exclude NixOS-Bunny
 ```
 
 - `update` runs `nix flake update` in each selected flake directory. It
@@ -139,11 +161,17 @@ fm sync ~/GitHub
   may push existing local commits exactly as a standalone sync would.
   Checkouts that failed sync are not updated.
 
-`--exclude PATH` is repeatable and applies to initial selection in update,
-all and a fresh test. The path is relative to the selected root (absolute
-paths within root also work). Exclusion of a checkout also excludes
-nested flakes; exclusion of a single flake does not change how its owning
-repository is synchronized. Later commands reuse the recorded selection.
+`--exclude PATH` is repeatable and applies to `sync`, `update` and `all`.
+For `test` it is accepted when creating a run (no journal yet or `--fresh`).
+The path is
+relative to the selected root (absolute paths within root also work).
+Exclusion of a checkout or directory also excludes nested checkouts and
+flakes in the relevant phases. Exclusion of only a flake or a subdirectory
+within a checkout does not prevent synchronization of the enclosing
+checkout. `all` uses the same exclusions for its initial sync and its flake
+selection. Subsequent `test`, `report`, `retry` and `commit` commands reuse
+the recorded flake selection. Standalone `sync` does not use a journal:
+repeat its `--exclude` options when synchronizing after a commit.
 A mirror/read-only checkout is not automatically detectable from Git
 URLs; exclude it from updates and optionally test its already-published
 pins with a separate root. No project names are encoded in the tool.

@@ -280,12 +280,18 @@ def display(path, root):
     return str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
 
 
-def sync(root, repos, bare, allow_untracked, dry_run, results=None):
+def sync(root, repos, bare, allow_untracked, dry_run, results=None, *, exclusions=()):
     if results is None:
         results = []
     for repo in bare:
-        results.append(("IGNORED", repo, "bare repository"))
+        if excluded(repo, exclusions):
+            results.append(("EXCLUDED", repo, "excluded by --exclude"))
+        else:
+            results.append(("IGNORED", repo, "bare repository"))
     for repo in repos:
+        if excluded(repo, exclusions):
+            results.append(("EXCLUDED", repo, "excluded by --exclude"))
+            continue
         print(f"\n=== {display(repo, root)} ===", flush=True)
         try:
             status, message = sync_one(repo, allow_untracked, dry_run)
@@ -664,7 +670,7 @@ def report_run(journal, data, as_json=False, require_test=True):
             if group["commit"]:
                 print(f"  Commit: {group['commit']}")
         for item in data["sync"]:
-            if item["status"] in ("SKIPPED", "ERROR"):
+            if item["status"] in ("SKIPPED", "ERROR", "EXCLUDED"):
                 print(f"SYNC {item['status']} {display(Path(item['path']), journal.root)}: {item['message']}")
         print(f"Journal: {journal.file}")
     return int(failed)
@@ -681,8 +687,8 @@ def maintenance(args, root, repos, bare, flakes):
             synced = None
             if action == "all":
                 synced = []
-                sync(root, [r for r in repos if r.is_relative_to(root) and
-                            not excluded(r, exclusions)], bare, False, False, synced)
+                sync(root, [r for r in repos if r.is_relative_to(root)], bare,
+                     False, False, synced, exclusions=exclusions)
                 # A fast-forward may have added or removed flakes.
                 repos, bare, flakes = discover(root)
             data = new_run(root, repos, flakes, exclusions, action != "test", synced)
@@ -706,37 +712,80 @@ def maintenance(args, root, repos, bare, flakes):
                           require_test=action != "update")
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="flake-maintenance", description=__doc__)
+def make_parser():
+    # One source of truth for both the global option overview and command help.
+    options = {
+        "--exclude": dict(action="append", default=[], metavar="PATH",
+                          help="exclude a path under ROOT (repeatable)"),
+        "--json": dict(action="store_true", help="emit machine-readable JSON"),
+        "--dry-run": dict(action="store_true",
+                          help="local preflight only; no fetch, switch or push"),
+        "--allow-untracked": dict(action="store_true",
+                                  help="allow untracked files; still reject tracked edits"),
+        "--fresh": dict(action="store_true",
+                        help="start a new test-only run on clean checkouts"),
+        "--accept-new-head": dict(action="store_true",
+                                 help="adopt a committed descendant with unchanged pins"),
+    }
+    commands = (
+        ("scan", "discover repositories and flakes (read-only)", ("--json",)),
+        ("sync", "fast-forward and push master/main",
+         ("--exclude", "--dry-run", "--allow-untracked")),
+        ("update", "update tracked lockfiles without testing or committing", ("--exclude",)),
+        ("test", "run project smoke tests without updating pins", ("--exclude", "--fresh")),
+        ("report", "show the last run", ("--json",)),
+        ("retry", "retry pending/failed updates and tests", ("--accept-new-head",)),
+        ("commit", "commit only tested lockfiles; never push", ()),
+        ("all", "sync, update, smoke-test, report; never commit new pins", ("--exclude",)),
+    )
+    overview = ["Command options (use after the command):"]
+    for flag, kwargs in options.items():
+        label = f"{flag} {kwargs['metavar']}" if "metavar" in kwargs else flag
+        actions = ", ".join(action for action, _, flags in commands if flag in flags)
+        overview.extend([f"  {label}  ({actions})", f"    {kwargs['help']}"])
+    overview.extend([
+        "",
+        "ROOT defaults to the current working directory. Use the same ROOT",
+        "for every step of a run. Exclusions are relative to ROOT; absolute",
+        "paths inside ROOT also work. Excluding a checkout excludes nested",
+        "checkouts/flakes, but not its enclosing checkout. For test, --exclude",
+        "only applies when creating a run (no existing journal or --fresh).",
+        "Use COMMAND --help for the detailed syntax.",
+        "",
+        "Examples:",
+        "  flake-maintenance sync ~/GitHub --dry-run",
+        "  flake-maintenance all ~/GitHub --exclude NixOS-Bunny --exclude NixOS-Config",
+        "  flake-maintenance retry ~/GitHub --accept-new-head",
+        "  flake-maintenance commit ~/GitHub",
+        "  flake-maintenance sync ~/GitHub --exclude NixOS-Bunny --exclude NixOS-Config",
+        "",
+        "SSH authentication (avoids repeated passphrase prompts):",
+        "  ssh-agent bash",
+        "  ssh-add -t 1h ~/.ssh/bernds-desktop",
+        "  # Run flake-maintenance commands in this shell, then exit.",
+        "The agent caches the unlocked key for one hour and exits with the shell.",
+    ])
+    parser = argparse.ArgumentParser(prog="flake-maintenance", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     epilog="\n".join(overview))
     sub = parser.add_subparsers(dest="action", required=True)
-    scan_parser = sub.add_parser("scan", help="discover repositories and flakes (read-only)")
-    scan_parser.add_argument("root", nargs="?", type=Path, default=Path.cwd())
-    scan_parser.add_argument("--json", action="store_true")
-    sync_parser = sub.add_parser("sync", help="fast-forward and push master/main")
-    sync_parser.add_argument("root", nargs="?", type=Path, default=Path.cwd())
-    sync_parser.add_argument("--dry-run", action="store_true")
-    sync_parser.add_argument("--allow-untracked", action="store_true")
-    for action, help_text in (
-        ("update", "update tracked lockfiles without testing or committing"),
-        ("test", "run project smoke tests without updating pins"),
-        ("report", "show the last run"),
-        ("retry", "retry pending/failed updates and tests"),
-        ("commit", "commit only tested lockfiles; never push"),
-        ("all", "sync, update, smoke-test, report; never commit new pins"),
-    ):
-        command = sub.add_parser(action, help=help_text)
-        command.add_argument("root", nargs="?", type=Path, default=Path.cwd())
-        if action in ("update", "test", "all"):
-            command.add_argument("--exclude", action="append", default=[], metavar="PATH",
-                                 help="exclude a path under root (repeatable)")
-        if action == "report":
-            command.add_argument("--json", action="store_true")
-        if action == "retry":
-            command.add_argument("--accept-new-head", action="store_true",
-                                 help="adopt committed fixes without changing tested pins")
+    for action, help_text, flags in commands:
+        details = ""
+        if action in ("sync", "all"):
+            details = ("Excluding a checkout also excludes nested checkouts; an exclusion "
+                       "inside a checkout does not prevent that checkout from being synchronized.")
         if action == "test":
-            command.add_argument("--fresh", action="store_true",
-                                 help="start a new test-only run on clean checkouts")
+            details = "--exclude applies only to a new run (no existing journal or --fresh)."
+        command = sub.add_parser(action, help=help_text, description=help_text, epilog=details)
+        command.add_argument("root", nargs="?", type=Path, default=Path.cwd(), metavar="ROOT",
+                             help="directory to operate on (default: current working directory)")
+        for flag in flags:
+            command.add_argument(flag, **options[flag])
+    return parser
+
+
+def main():
+    parser = make_parser()
     args = parser.parse_args()
     root = args.root.expanduser().resolve()
     if not root.is_dir():
@@ -748,8 +797,9 @@ def main():
             return scan(root, repos, bare, flakes, args.json)
         if args.action == "sync":
             # Never change an enclosing checkout outside the requested scan root.
+            exclusions = get_exclusions(root, args.exclude)
             return sync(root, [r for r in repos if r.is_relative_to(root)], bare,
-                        args.allow_untracked, args.dry_run)
+                        args.allow_untracked, args.dry_run, exclusions=exclusions)
         return maintenance(args, root, repos, bare, flakes)
     except (GitError, Skip, OSError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)

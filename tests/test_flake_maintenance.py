@@ -65,6 +65,28 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result.stdout
 
+    def test_global_help_lists_all_command_options(self):
+        def help_for(*command):
+            return subprocess.check_output(
+                [sys.executable, str(SCRIPT), *command, "--help"], text=True)
+
+        overview = help_for()
+        for flag, commands in (
+            ("--exclude", ("sync", "update", "test", "all")),
+            ("--json", ("scan", "report")),
+            ("--dry-run", ("sync",)),
+            ("--allow-untracked", ("sync",)),
+            ("--fresh", ("test",)),
+            ("--accept-new-head", ("retry",)),
+        ):
+            with self.subTest(flag=flag):
+                label = flag + (" PATH" if flag == "--exclude" else "")
+                self.assertIn(f"{label}  ({', '.join(commands)})", overview)
+                for command in commands:
+                    self.assertIn(flag, help_for(command))
+        self.assertIn("ssh-agent bash", overview)
+        self.assertIn("ssh-add -t 1h ~/.ssh/bernds-desktop", overview)
+
     def test_scan_nested_checkouts_worktrees_and_bare(self):
         repo, _ = self.checkout()
         child, _ = self.checkout("child", parent=repo)
@@ -174,6 +196,55 @@ class MaintenanceTests(unittest.TestCase):
         self.assertIn("PREVIEW", self.cli("sync", "--dry-run"))
         self.assertEqual(self.git(repo, "rev-parse", "origin/master"), old)
         self.assertEqual(self.git(repo, "branch", "--show-current"), "unterricht")
+
+    def test_sync_multiple_exclusions_skip_nested_checkouts_without_fetch_or_push(self):
+        folder = self.root / "excluded folder"
+        folder.mkdir()
+        first, first_remote = self.checkout("first", parent=folder)
+        nested, nested_remote = self.checkout("nested", parent=first)
+        second, second_remote = self.checkout("mirror")
+        keep, keep_remote = self.checkout("mirror-source")
+        first_ref = self.git(first, "rev-parse", "origin/master")
+        self.git(first, "switch", "-c", "unterricht")
+        self.commit(first, "local-lesson")
+        upstream = self.other(first_remote)
+        self.commit(upstream, "remote-change")
+        self.git(upstream, "push")
+        nested_old = self.git(nested_remote, "rev-parse", "master")
+        self.commit(nested, "local")
+        second_old = self.git(second_remote, "rev-parse", "master")
+        self.commit(second, "local")
+        keep_new = self.commit(keep, "local")
+        report = self.cli("sync", "--exclude", "excluded folder", "--exclude", str(second))
+        for path in ("excluded folder/first", "excluded folder/first/nested", "mirror:"):
+            self.assertIn(f"EXCLUDED {path}", report)
+        self.assertEqual(self.git(first, "branch", "--show-current"), "unterricht")
+        self.assertEqual(self.git(first, "rev-parse", "origin/master"), first_ref)
+        self.assertEqual(self.git(nested_remote, "rev-parse", "master"), nested_old)
+        self.assertEqual(self.git(second_remote, "rev-parse", "master"), second_old)
+        self.assertEqual(self.git(keep_remote, "rev-parse", "master"), keep_new)
+
+    def test_sync_exclude_dry_run_skips_dirty_checkout(self):
+        dirty_repo, _ = self.checkout("dirty")
+        self.checkout("clean")
+        (dirty_repo / "flake.nix").write_text("dirty")
+        report = self.cli("sync", "--dry-run", "--exclude", "dirty")
+        self.assertIn("EXCLUDED dirty", report)
+        self.assertIn("PREVIEW", report)
+
+    def test_sync_rejects_exclusions_outside_root_before_push(self):
+        repo, remote = self.checkout()
+        old = self.git(remote, "rev-parse", "master")
+        self.commit(repo, "local")
+        self.cli("sync", "--exclude", "../outside", code=1)
+        self.assertEqual(self.git(remote, "rev-parse", "master"), old)
+
+    def test_sync_exclusion_inside_checkout_does_not_skip_owner(self):
+        repo, remote = self.checkout()
+        new = self.commit(repo, "local")
+        report = self.cli("sync", "--exclude", "project/flake.nix")
+        self.assertNotIn("EXCLUDED", report)
+        self.assertEqual(self.git(remote, "rev-parse", "master"), new)
 
     def test_no_upstream_and_detached(self):
         repo, _ = self.checkout()
@@ -432,11 +503,16 @@ else:
 
     def test_exclusion_read_only_mirror(self):
         self.fake_nix()
-        mirror, _ = self.lock_checkout("mirror")
+        mirror, remote = self.lock_checkout("mirror")
         self.lock_checkout("source")
+        old = self.git(remote, "rev-parse", "master")
+        self.commit(mirror, "local")
         self.cli("all", "--exclude", "mirror")
         self.assertNotIn(str(mirror), self.calls.read_text())
+        self.assertEqual(self.git(remote, "rev-parse", "master"), old)
         self.assertIn("EXCLUDED mirror", self.cli("report"))
+        self.assertIn({"status": "EXCLUDED", "path": str(mirror),
+                       "message": "excluded by --exclude"}, self.journal()["sync"])
 
     def test_preexisting_dirty_lock_not_adopted(self):
         self.fake_nix()
